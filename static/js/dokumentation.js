@@ -366,6 +366,10 @@ async function ladeDokusFuerGruppe(gruppeId) {
       return;
     }
 
+    function formatTextWithLineBreaks(text) {
+      return escapeHtml(text || "").replace(/\n/g, "<br>");
+    }
+
     dokuListe.innerHTML = alleDokus.map(d => `
       <div class="doku-item" data-id="${d.dokuId}">
         <div class="doku-header">
@@ -375,15 +379,15 @@ async function ladeDokusFuerGruppe(gruppeId) {
         <div class="doku-text">
           ${
             filter === "allg"
-              ? `<span style="text-decoration: underline; font-weight: bold;">Allgemeine Dokumentation</span><br>${escapeHtml(d.doku || "")}`
+              ? `<span style="text-decoration: underline; font-weight: bold;">Allgemeine Dokumentation</span><br>${formatTextWithLineBreaks(d.doku)}`
 
               : filter === "pers"
-                ? `<span style="text-decoration: underline; font-weight: bold;">Persönliche Dokumentation</span><br>${escapeHtml(d.pers_doku || "")}`
+                ? `<span style="text-decoration: underline; font-weight: bold;">Persönliche Dokumentation</span><br>${formatTextWithLineBreaks(d.pers_doku)}`
 
                 : `
-                    <span style="text-decoration: underline; font-weight: bold;">Allgemeine Dokumentation</span><br>${escapeHtml(d.doku || "")}
+                    <span style="text-decoration: underline; font-weight: bold;">Allgemeine Dokumentation</span><br>${formatTextWithLineBreaks(d.doku)}
                     <br><br>
-                    <span style="text-decoration: underline; font-weight: bold;">Persönliche Dokumentation</span><br>${escapeHtml(d.pers_doku || "")}
+                    <span style="text-decoration: underline; font-weight: bold;">Persönliche Dokumentation</span><br>${formatTextWithLineBreaks(d.pers_doku)}
                   `
           }
         </div>
