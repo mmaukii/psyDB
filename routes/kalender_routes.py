@@ -31,6 +31,34 @@ def _create_webdav_client():
         password=config['password']
     )
 
+
+def _put_caldav_event_raw(cal, uid, ics_payload, overwrite=False):
+    """Write an event resource via raw PUT (works around add_event parser issues)."""
+    cal_url = str(cal.url)
+    if not cal_url.endswith("/"):
+        cal_url += "/"
+    resource_url = f"{cal_url}{uid}.ics"
+
+    headers = {"Content-Type": "text/calendar; charset=utf-8"}
+    if not overwrite:
+        headers["If-None-Match"] = "*"
+
+    response = cal.client.session.request(
+        "PUT",
+        resource_url,
+        data=(ics_payload or "").encode("utf-8"),
+        headers=headers,
+    )
+
+    if response.status_code not in {200, 201, 204}:
+        body = (response.text or "")[:1500]
+        raise Exception(
+            f"Raw PUT fehlgeschlagen ({response.status_code}) URL={resource_url}\n{body}"
+        )
+
+    etag = response.headers.get("ETag")
+    return resource_url, etag
+
 def cleanup_offline_changed_termine_und_abgesagte_und_entfallenen():
 
 
@@ -548,7 +576,7 @@ def push_termin(termin: dict, delete_from_db=False):
 
     title = termin.get("kuerzel", "")
     if title not in valid_kuerzel:
-        #print(f"⚠ Ignoriere Push für ungültiges Kürzel: {title}")
+        print(f"⚠ Ignoriere Push für ungültiges Kürzel: {title}")
         return
 
     cal = get_termin_calendar()
@@ -600,21 +628,23 @@ def push_termin(termin: dict, delete_from_db=False):
         print(f"Push Termin: {title}, Start: {dtstart}, End: {dtend}, UID: {uid}, Kalender: {terminkalender_name}")
         
         # Lokale Zeit für DTSTART und DTEND verwenden (ohne Zeitzonenangabe)
-        vevent = f"""BEGIN:VCALENDAR
-VERSION:2.0
-PRODID:-//{terminkalender_name}//termine Sync//DE
-CALSCALE:GREGORIAN
-BEGIN:VEVENT
-UID:{uid}
-DTSTAMP:{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}
-DTSTART:{dtstart.strftime('%Y%m%dT%H%M%S')}
-DTEND:{dtend.strftime('%Y%m%dT%H%M%S')}
-SUMMARY:{title}
-DESCRIPTION:{termin.get('beschreibung') or ''}
-LAST-MODIFIED:{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}
-END:VEVENT
-END:VCALENDAR
-"""
+        vevent = "\r\n".join([
+            "BEGIN:VCALENDAR",
+            "VERSION:2.0",
+            f"PRODID:-//{terminkalender_name}//termine Sync//DE",
+            "CALSCALE:GREGORIAN",
+            "BEGIN:VEVENT",
+            f"UID:{uid}",
+            f"DTSTAMP:{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}",
+            f"DTSTART:{dtstart:%Y%m%dT%H%M%S}",
+            f"DTEND:{dtend:%Y%m%dT%H%M%S}",
+            f"SUMMARY:{title}",
+            f"DESCRIPTION:{'Test'}",
+            f"LAST-MODIFIED:{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}",
+            "END:VEVENT",
+            "END:VCALENDAR",
+            ""
+        ])
         event = None
         if termin.get("caldav_uid"):
             try:
@@ -736,10 +766,19 @@ END:VCALENDAR
         else:
             # Neues Event anlegen
             print("neuen Event anlegen")
-            event = cal.add_event(vevent, content_type="text/calendar; charset=utf-8")
-            event.load()
-            uid = event.vobject_instance.vevent.uid.value
-            etag = get_event_etag(event)
+            print("URL:", cal.url)
+            print("VEVENT:", repr(vevent))
+            print(f"DEBUG: vevent={vevent}")
+            _, etag = _put_caldav_event_raw(cal, uid, vevent, overwrite=False)
+
+            # Falls kein ETag im PUT-Response enthalten ist, versuchen wir ihn direkt vom Event zu lesen.
+            if not etag:
+                try:
+                    created_event = cal.event_by_uid(uid)
+                    etag = get_event_etag(created_event)
+                except Exception as e:
+                    print(f"⚠ Konnte ETag nach Raw PUT nicht laden: {e}")
+
             db.session.execute(
                 text(f"UPDATE {table} SET caldav_uid=:uid, caldav_etag=:etag WHERE id=:id"),
                 {"uid": uid, "etag": etag, "id": id}
@@ -747,8 +786,11 @@ END:VCALENDAR
             db.session.commit()
 
     except Exception as e:
-        print(f"⚠ Fehler beim push_termin: {e}")
-
+        print("⚠ Fehler beim push_termin")
+        print("Typ:", type(e))
+        print("Fehler:", e)
+        if hasattr(e, "reason"):
+            print("Reason:", e.reason)
 
 
 
@@ -883,6 +925,7 @@ def pull_termine_from_caldav(delete_action="abgesagt", missing_event_actions=Non
     for event in events:
         try:
             ve = event.vobject_instance.vevent
+            print(f"DEBUG: ve={ve}")
             uid = ve.uid.value
         except Exception as e:
             log_msg(f"⚠ Überspringe fehlerhaftes Event (kein VEVENT/UID): {e}")
