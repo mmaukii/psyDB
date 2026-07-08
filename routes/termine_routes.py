@@ -366,6 +366,7 @@ def get_termine_nicht_in_rechnung_kunde_aktiv():
         )
 
         .filter(Kunde.aktiv == 1)
+    .filter(Termin.nicht_verrechnet == 0)
         .filter(TermineRechnung.id.is_(None))
         .order_by(Termin.datum.desc(), Termin.startzeit)
         .all()

@@ -391,7 +391,10 @@ async function reloadTermineFuerKunde(kundeId) {
             // Gruppenkürzel anzeigen (wie in termine.js)
             const gruppenkuerzel = st.gruppenkuerzel || "";
             const istNichtVerrechnet = Number(st.nicht_verrechnet) === 1;
-            const beschreibungAnzeige = `${istNichtVerrechnet ? "<strong>(N.V.)</strong> " : ""}${st.beschreibung || ""}`;
+            const beschreibungAnzeige = st.beschreibung || "";
+            const betragAnzeige = istNichtVerrechnet
+                ? `<span title="Nicht verrechnet">N.V.</span>`
+                : `${betragFormatted} €`;
 
             // Gruppenspalte in Zeile ggf. ausblenden
             const gruppenTd = hatGruppenkuerzel ? `<td align="center">${gruppenkuerzel}</td>` : "";
@@ -403,7 +406,7 @@ async function reloadTermineFuerKunde(kundeId) {
                     <td align="center">${localEnd}</td>
                     <td>${beschreibungAnzeige}</td>
                      ${gruppenTd}
-                    <td align="right">${betragFormatted} €</td>
+                    <td align="right">${betragAnzeige}</td>
                     <td>${buttons}</td>
                 </tr>
             `;
@@ -1196,7 +1199,10 @@ function renderOderUpdateZeile(stunde) {
     console.log(termineListe);
 
     const istNichtVerrechnet = Number(stunde.nicht_verrechnet) === 1;
-    const beschreibungAnzeige = `${istNichtVerrechnet ? "<strong>(N.V.)</strong> " : ""}${stunde.beschreibung || ""}`;
+    const beschreibungAnzeige = stunde.beschreibung || "";
+    const betragAnzeige = istNichtVerrechnet
+        ? `<span title="Nicht verrechnet">N.V.</span>`
+        : (stunde.betrag || "");
 
     const html = `
         <tr data-id="${stunde.id}">
@@ -1204,7 +1210,7 @@ function renderOderUpdateZeile(stunde) {
             <td>${stunde.startzeit || ""}</td>
             <td>${stunde.endzeit || ""}</td>
             <td>${beschreibungAnzeige}</td>
-            <td>${stunde.betrag || ""}</td>
+            <td>${betragAnzeige}</td>
             <td>
                 <button class="editBtntermineproKunde table-btn" data-id="${stunde.id}" title="Datensatz editieren">🛠️</button>
                 <button class="deleteBtntermineproKunde table-btn" data-id="${stunde.id}" title="Datensatz löschen">🗑️</button>
