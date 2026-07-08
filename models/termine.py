@@ -33,3 +33,4 @@ class Termin(db.Model):
     nur_offline_vorhanden = db.Column(db.Integer, default=0)
     nur_offline_geloescht = db.Column(db.Integer, default=0)
     nur_offline_veraendert = db.Column(db.Integer, default=0, nullable=False)
+    nicht_verrechnet = db.Column(db.Integer, default=0, nullable=False)

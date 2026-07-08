@@ -33,6 +33,7 @@ def get_all_termine():
         "pers_doku": s.pers_doku,
         "therapieform": s.therapieform,
         "ust": s.ust,
+        "nicht_verrechnet": getattr(s, 'nicht_verrechnet', 0),
         "nur_offline_veraendert": getattr(s, 'nur_offline_veraendert', 0)
     } for s in termine])
 
@@ -57,6 +58,7 @@ def get_all_termine_nur_offline_geloescht():
         "pers_doku": s.pers_doku,
         "therapieform": s.therapieform,
         "ust": s.ust,
+        "nicht_verrechnet": getattr(s, 'nicht_verrechnet', 0),
         "nur_offline_veraendert": getattr(s, 'nur_offline_veraendert', 0)
     } for s in termine])
 
@@ -81,6 +83,7 @@ def get_termine_by_kunde(kunde_id):
         "pers_doku": s.pers_doku,
         "therapieform": s.therapieform,
         "ust": s.ust,
+        "nicht_verrechnet": getattr(s, 'nicht_verrechnet', 0),
         "nur_offline_veraendert": getattr(s, 'nur_offline_veraendert', 0)
     } for s in termine])
 
@@ -105,6 +108,7 @@ def get_stunde(id):
         "pers_doku": s.pers_doku,
         "therapieform": s.therapieform,
         "ust": s.ust,
+        "nicht_verrechnet": getattr(s, 'nicht_verrechnet', 0),
         "nur_offline_veraendert": getattr(s, 'nur_offline_veraendert', 0)
     })
 
@@ -127,6 +131,7 @@ def add_stunde():
         gruppentermin_id=data.get("gruppentermin_id"),
         therapieform=data.get("therapieform"),
         ust=data.get("ust"),
+        nicht_verrechnet=data.get("nicht_verrechnet", 0),
         nur_offline_veraendert=0
     )
 
@@ -154,6 +159,7 @@ def add_stunde_mit_kunde(kunde_id):
         nur_offline_vorhanden=0,
         therapieform=data.get("therapieform"),
         ust=data.get("ust"),
+        nicht_verrechnet=data.get("nicht_verrechnet", 0),
         nur_offline_veraendert=0
     )
 
@@ -202,7 +208,7 @@ def update_stunde(id):
     for field in [
         "kunde_id", "datum", "startzeit", "endzeit",
         "beschreibung", "kommentar", "betrag", "caldav_uid", 
-        "abgesagt", "timestamp", "changestamp", "gruppentermin_id","doku","pers_doku", "therapieform", "ust"
+        "abgesagt", "timestamp", "changestamp", "gruppentermin_id","doku","pers_doku", "therapieform", "ust", "nicht_verrechnet"
     ]:
         if field in data:
             setattr(s, field, data[field])
@@ -282,6 +288,7 @@ def get_termine_nicht_in_rechnung_nicht_abgesagt_kunde_aktiv():
             Termin.betrag,
             Termin.gruppentermin_id,
             Termin.beschreibung,
+            Termin.nicht_verrechnet,
             Termin.ust,
             Kunde.vorname,
             Kunde.nachname,
@@ -320,6 +327,7 @@ def get_termine_nicht_in_rechnung_nicht_abgesagt_kunde_aktiv():
             "gruppentermin_id": r.gruppentermin_id,
             "beschreibung": r.beschreibung,
             "gruppenkuerzel": r.gruppenkuerzel or "",
+            "nicht_verrechnet": r.nicht_verrechnet,
             "ust": r.ust
         }
         for r in result
@@ -337,6 +345,7 @@ def get_termine_nicht_in_rechnung_kunde_aktiv():
             Termin.betrag,
             Termin.gruppentermin_id,
             Termin.beschreibung,
+            Termin.nicht_verrechnet,
             Termin.abgesagt,
             Termin.ust,
             Kunde.vorname,
@@ -376,6 +385,7 @@ def get_termine_nicht_in_rechnung_kunde_aktiv():
             "gruppentermin_id": r.gruppentermin_id,
             "beschreibung": r.beschreibung,
             "gruppenkuerzel": r.gruppenkuerzel or "",
+            "nicht_verrechnet": r.nicht_verrechnet,
             "abgesagt": r.abgesagt,
             "ust": r.ust
         }
@@ -438,6 +448,7 @@ def get_termine_kunde_rnr(kunde_id):
             Termin.startzeit,
             Termin.endzeit,
             Termin.betrag,
+            Termin.nicht_verrechnet,
             Termin.beschreibung,
             Termin.gruppentermin_id,
             Termin.doku,
@@ -505,6 +516,7 @@ def get_termine_kunde_rnr(kunde_id):
             "startzeit": r.startzeit,
             "endzeit": r.endzeit,
             "betrag": r.betrag,
+            "nicht_verrechnet": r.nicht_verrechnet,
             "abgesagt": r.abgesagt,
             "changesstamp": r.changestamp,
             "timestamp": r.timestamp,
@@ -531,6 +543,7 @@ def get_termine_kunde_rnr(kunde_id):
             "startzeit": r.startzeit,
             "endzeit": r.endzeit,
             "betrag": r.betrag,
+            "nicht_verrechnet": 0,
             "abgesagt": r.abgesagt,
             "changesstamp": r.changestamp,
             "timestamp": r.timestamp,

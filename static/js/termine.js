@@ -125,6 +125,8 @@ async function ladeTermine() {
         // Datum umformatieren von YYYY-MM-DD → DD.MM.YYYY
         const datumParts = st.datum.split("-");
         const datumDeutsch = `${datumParts[2]}.${datumParts[1]}.${datumParts[0]}`;
+        const istNichtVerrechnet = Number(st.nicht_verrechnet) === 1;
+        const beschreibungAnzeige = `${istNichtVerrechnet ? "<strong>(N.V.)</strong> " : ""}${st.beschreibung || ""}`;
         let betragNum = parseFloat(st.betrag);
         let betragFormatted = isNaN(betragNum) ? "" : new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(betragNum);
 
@@ -169,7 +171,7 @@ async function ladeTermine() {
             <td>${sWrap(st.kuerzel)}</td>
             <td align="center">${sWrap(st.startzeit)}</td>
             <td align="center">${sWrap(st.endzeit)}</td>
-            <td>${sWrap(st.beschreibung)}</td>
+            <td>${sWrap(beschreibungAnzeige)}</td>
             ${hatGruppenkuerzel ? `<td>${sWrap(st.gruppenkuerzel)}</td>` : ''}
             <td align="right">${sWrap(betragFormatted)}&nbsp;€</td>
             <td>

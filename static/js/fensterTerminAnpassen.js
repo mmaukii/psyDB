@@ -164,7 +164,8 @@ window.openfensterTerminAnpassen = async function ({
     startzeit = "",
     endzeit = "",
     therapieform = "",
-    ust = "0"
+    ust = "0",
+    nicht_verrechnet = "0"
 }) {
 
 
@@ -214,6 +215,7 @@ window.openfensterTerminAnpassen = async function ({
         betrag = termin.betrag
         therapieform = termin.therapieform;
         ust = termin.ust;
+        nicht_verrechnet = termin.nicht_verrechnet;
         console.log("Termindaten geladen für ID:", termin);
         // console.log("🆕 Neuer Termin für Kunde:", kundeId);
         console.log("Beschreibung aus DB:", beschreibung);
@@ -240,6 +242,7 @@ window.openfensterTerminAnpassen = async function ({
     document.getElementById("terminTherapieform").value = therapieform || "";
 
     document.getElementById("terminUst").checked = ust === 1 ? true : false;
+    document.getElementById("terminNichtVerrechnet").checked = nicht_verrechnet === 1 ? true : false;
 
     // 🔓 Modal öffnen
     fenstertermineanpassen.style.display = "block";
@@ -549,6 +552,7 @@ document.addEventListener("DOMContentLoaded", () => {
         data.startzeit = data.startzeit ;
         data.endzeit = data.endzeit;
         data.ust = document.getElementById("terminUst").checked ? 1 : 0;
+        data.nicht_verrechnet = document.getElementById("terminNichtVerrechnet").checked ? 1 : 0;
         if (data.kunde_id==""){
             delete data.kunde_id;       
         }

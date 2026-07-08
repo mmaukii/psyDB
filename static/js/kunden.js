@@ -390,6 +390,8 @@ async function reloadTermineFuerKunde(kundeId) {
 
             // Gruppenkürzel anzeigen (wie in termine.js)
             const gruppenkuerzel = st.gruppenkuerzel || "";
+            const istNichtVerrechnet = Number(st.nicht_verrechnet) === 1;
+            const beschreibungAnzeige = `${istNichtVerrechnet ? "<strong>(N.V.)</strong> " : ""}${st.beschreibung || ""}`;
 
             // Gruppenspalte in Zeile ggf. ausblenden
             const gruppenTd = hatGruppenkuerzel ? `<td align="center">${gruppenkuerzel}</td>` : "";
@@ -399,7 +401,7 @@ async function reloadTermineFuerKunde(kundeId) {
                     <th align="center">${datumDeutsch}</th>
                     <td align="center">${localStart}</td>
                     <td align="center">${localEnd}</td>
-                    <td>${st.beschreibung}</td>
+                    <td>${beschreibungAnzeige}</td>
                      ${gruppenTd}
                     <td align="right">${betragFormatted} €</td>
                     <td>${buttons}</td>
@@ -1193,12 +1195,15 @@ function renderOderUpdateZeile(stunde) {
     console.log("renderOderUpdateZeile für Termin:", stunde.id);
     console.log(termineListe);
 
+    const istNichtVerrechnet = Number(stunde.nicht_verrechnet) === 1;
+    const beschreibungAnzeige = `${istNichtVerrechnet ? "<strong>(N.V.)</strong> " : ""}${stunde.beschreibung || ""}`;
+
     const html = `
         <tr data-id="${stunde.id}">
             <td>${stunde.datum || ""}</td>
             <td>${stunde.startzeit || ""}</td>
             <td>${stunde.endzeit || ""}</td>
-            <td>${stunde.beschreibung || ""}</td>
+            <td>${beschreibungAnzeige}</td>
             <td>${stunde.betrag || ""}</td>
             <td>
                 <button class="editBtntermineproKunde table-btn" data-id="${stunde.id}" title="Datensatz editieren">🛠️</button>
