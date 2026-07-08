@@ -14,6 +14,7 @@ def get_leistungen():
             'bezeichnung': l.bezeichnung,
             'dauer_min': l.dauer_min,
             'betrag': l.betrag,
+            'ust': l.ust,
             'gruppe': l.gruppe
         } for l in leistungen
     ])
@@ -29,6 +30,7 @@ def get_leistung_by_id(id):
         'bezeichnung': leistung.bezeichnung,
         'dauer_min': leistung.dauer_min,
         'betrag': leistung.betrag,
+        'ust': leistung.ust,
         'gruppe': leistung.gruppe
     })
 
@@ -45,6 +47,7 @@ def add_leistung():
         bezeichnung=data.get('bezeichnung'),
         dauer_min=data.get('dauer_min'),
         betrag=data.get('betrag'),
+        ust=data.get('ust', 0),
         gruppe=data.get('gruppe')
     )
     db.session.add(leistung)
@@ -59,6 +62,7 @@ def update_leistung(id):
     leistung.bezeichnung = data.get('bezeichnung', leistung.bezeichnung)
     leistung.dauer_min = data.get('dauer_min', leistung.dauer_min)
     leistung.betrag = data.get('betrag', leistung.betrag)
+    leistung.ust = data.get('ust', leistung.ust)
     leistung.gruppe = data.get('gruppe', leistung.gruppe)
     db.session.commit()
     return jsonify({'success': True})

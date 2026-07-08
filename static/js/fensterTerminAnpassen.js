@@ -14,7 +14,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     document.getElementById("betrag").value = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(gruppe.stundensatz);
                 }
                 // USt
-                document.getElementById("terminUst").checked = gruppe.ust === 1 ? true : false;
+                document.getElementById("terminUst").checked = Number(gruppe.ust) === 1;
                 // Therapieform
                 if (gruppe.therapieform !== undefined && gruppe.therapieform !== null) {
                     document.getElementById("terminTherapieform").value = gruppe.therapieform;
@@ -87,7 +87,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     document.getElementById("betrag").value = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(kunde.stundensatz);
                 }
                 // USt
-                document.getElementById("terminUst").checked = kunde.ust === 1 ? true : false;
+                document.getElementById("terminUst").checked = Number(kunde.ust) === 1;
                 // Therapieform
                 if (kunde.therapieform !== undefined && kunde.therapieform !== null) {
                     document.getElementById("terminTherapieform").value = kunde.therapieform;
@@ -241,8 +241,8 @@ window.openfensterTerminAnpassen = async function ({
 
     document.getElementById("terminTherapieform").value = therapieform || "";
 
-    document.getElementById("terminUst").checked = ust === 1 ? true : false;
-    document.getElementById("terminNichtVerrechnet").checked = nicht_verrechnet === 1 ? true : false;
+    document.getElementById("terminUst").checked = Number(ust) === 1;
+    document.getElementById("terminNichtVerrechnet").checked = Number(nicht_verrechnet) === 1;
 
     // 🔓 Modal öffnen
     fenstertermineanpassen.style.display = "block";

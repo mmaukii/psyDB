@@ -507,6 +507,9 @@ function loadLeistungen() {
                     <td contenteditable="true" data-field="dauer_min">${l.dauer_min ?? ''}</td>
                     <td contenteditable="true" data-field="betrag">${l.betrag ?? ''}</td>
                     <td style="text-align:center;">
+                        <input type="checkbox" class="ustCheckbox" data-field="ust" ${l.ust ? 'checked' : ''}>
+                    </td>
+                    <td style="text-align:center;">
                         <input type="checkbox" class="gruppeCheckbox" data-field="gruppe" ${l.gruppe ? 'checked' : ''}>
                     </td>
                     <td><button class="deleteLeistungBtn" title="Löschen">🗑️</button></td>
@@ -541,6 +544,17 @@ function loadLeistungen() {
                         });
                     });
                 }
+                // Edit handler for ust checkbox
+                const ustCheckbox = tr.querySelector('.ustCheckbox');
+                if (ustCheckbox) {
+                    ustCheckbox.addEventListener('change', () => {
+                        fetch(`/api/leistungen/${l.id}`, {
+                            method: 'PUT',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ ust: ustCheckbox.checked ? 1 : 0 })
+                        });
+                    });
+                }
                 // Delete handler
                 tr.querySelector('.deleteLeistungBtn').addEventListener('click', () => {
                     if (confirm('Leistung wirklich löschen?')) {
@@ -560,6 +574,9 @@ document.getElementById('addLeistungBtn').addEventListener('click', () => {
         <td contenteditable="true" data-field="dauer_min"></td>
         <td contenteditable="true" data-field="betrag"></td>
         <td style="text-align:center;">
+            <input type="checkbox" class="ustCheckbox" data-field="ust">
+        </td>
+        <td style="text-align:center;">
             <input type="checkbox" class="gruppeCheckbox" data-field="gruppe">
         </td>
         <td><button class="saveLeistungBtn" title="Speichern">💾</button></td>
@@ -569,6 +586,8 @@ document.getElementById('addLeistungBtn').addEventListener('click', () => {
         const cells = tr.querySelectorAll('td[contenteditable="true"]');
         const newData = {};
         cells.forEach(td => newData[td.dataset.field] = td.textContent);
+        const ustCheckbox = tr.querySelector('.ustCheckbox');
+        newData.ust = ustCheckbox && ustCheckbox.checked ? 1 : 0;
         // Gruppe-Checkbox Wert hinzufügen
         const gruppeCheckbox = tr.querySelector('.gruppeCheckbox');
         newData.gruppe = gruppeCheckbox && gruppeCheckbox.checked ? 1 : 0;

@@ -144,9 +144,34 @@ def migrate_rechnungsnr_to_text_if_needed():
     finally:
         conn.close()
 
+
+def migrate_leistungen_add_ust_if_needed():
+    """Ergänzt leistungen.ust (0/1), falls die Spalte in einer bestehenden DB noch fehlt."""
+    conn = sqlite3.connect(DB_FILE)
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='leistungen'")
+        if not cur.fetchone():
+            return
+
+        cur.execute("PRAGMA table_info(leistungen)")
+        columns = cur.fetchall()
+        has_ust = any(col[1] == "ust" for col in columns)
+        if has_ust:
+            return
+
+        cur.execute("ALTER TABLE leistungen ADD COLUMN ust INTEGER NOT NULL DEFAULT 0")
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
 with app.app_context():
     db.create_all()
     migrate_rechnungsnr_to_text_if_needed()
+    migrate_leistungen_add_ust_if_needed()
     # Initiale Programmvariablen einfügen, falls nicht vorhanden
     from models import Programmvariable
     from models import Standort
@@ -215,15 +240,15 @@ with app.app_context():
 
     if not Leistung.query.first():
         standard_leistungen = [
-            {'id': 1, 'value': 1, 'bezeichnung': 'Einzeltherapie', 'dauer_min': 52, 'betrag': 80, 'gruppe': 0},
-            {'id': 2, 'value': 2, 'bezeichnung': 'Paartherapie', 'dauer_min': 60, 'betrag': 120, 'gruppe': 0},
-            {'id': 3, 'value': 3, 'bezeichnung': 'Familientherapie', 'dauer_min': 75, 'betrag': 140, 'gruppe': None},
-            {'id': 4, 'value': 4, 'bezeichnung': 'Gruppentherapie', 'dauer_min': 90, 'betrag': 50, 'gruppe': 1},
-            {'id': 5, 'value': 5, 'bezeichnung': 'Einzelsupervision', 'dauer_min': 55, 'betrag': 90, 'gruppe': None},
-            {'id': 6, 'value': 6, 'bezeichnung': 'Gruppensupervision', 'dauer_min': 90, 'betrag': 60, 'gruppe': 1},
-            {'id': 7, 'value': 7, 'bezeichnung': 'Einzelselbsterfahrung', 'dauer_min': 50, 'betrag': 80, 'gruppe': None},
-            {'id': 8, 'value': 8, 'bezeichnung': 'Gruppenselbsterfahrung', 'dauer_min': 90, 'betrag': 50, 'gruppe': 1},
-            {'id': 9, 'value': 9, 'bezeichnung': 'Coaching', 'dauer_min': 60, 'betrag': 100, 'gruppe': None},
+            {'id': 1, 'value': 1, 'bezeichnung': 'Einzeltherapie', 'dauer_min': 52, 'betrag': 80, 'ust': 0, 'gruppe': 0},
+            {'id': 2, 'value': 2, 'bezeichnung': 'Paartherapie', 'dauer_min': 60, 'betrag': 120, 'ust': 0, 'gruppe': 0},
+            {'id': 3, 'value': 3, 'bezeichnung': 'Familientherapie', 'dauer_min': 75, 'betrag': 140, 'ust': 0, 'gruppe': None},
+            {'id': 4, 'value': 4, 'bezeichnung': 'Gruppentherapie', 'dauer_min': 90, 'betrag': 50, 'ust': 0, 'gruppe': 1},
+            {'id': 5, 'value': 5, 'bezeichnung': 'Einzelsupervision', 'dauer_min': 55, 'betrag': 90, 'ust': 0, 'gruppe': None},
+            {'id': 6, 'value': 6, 'bezeichnung': 'Gruppensupervision', 'dauer_min': 90, 'betrag': 60, 'ust': 0, 'gruppe': 1},
+            {'id': 7, 'value': 7, 'bezeichnung': 'Einzelselbsterfahrung', 'dauer_min': 50, 'betrag': 80, 'ust': 0, 'gruppe': None},
+            {'id': 8, 'value': 8, 'bezeichnung': 'Gruppenselbsterfahrung', 'dauer_min': 90, 'betrag': 50, 'ust': 0, 'gruppe': 1},
+            {'id': 9, 'value': 9, 'bezeichnung': 'Coaching', 'dauer_min': 60, 'betrag': 100, 'ust': 0, 'gruppe': None},
         ]
         db.session.add_all(Leistung(**leistung) for leistung in standard_leistungen)
 

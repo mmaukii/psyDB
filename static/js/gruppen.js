@@ -843,7 +843,7 @@ if (therapieformSelect) {
                     standardbetragInput.value = leistung.betrag;
                 } else if (!isNaN(currentNum) && !isNaN(standardNum) && currentNum !== standardNum) {
                     let therapieText = leistung.bezeichnung || "diese";
-                    if (confirm(`Der eingegebene Betrag (${currentValue}) weicht vom Standardbetrag für ${therapieText} (${leistung.betrag}) ab. Soll der Standardbetrag übernommen werden?`)) {
+                    if (confirm(`Umstellung Betrag von ${currentValue} nach ${leistung.betrag} für ${therapieText}`)) {
                         standardbetragInput.value = leistung.betrag;
                     }
                 }
@@ -859,8 +859,23 @@ if (therapieformSelect) {
                     dauerInput.value = leistung.dauer_min;
                 } else if (!isNaN(currentNum) && !isNaN(standardNum) && currentNum !== standardNum) {
                     let therapieText = leistung.bezeichnung || "diese";
-                    if (confirm(`Die eingegebene Dauer (${currentDauer}) weicht von der Standarddauer für ${therapieText} (${leistung.dauer_min}) ab. Soll die Standarddauer übernommen werden?`)) {
+                    if (confirm(`Umstellung Dauer von ${currentDauer} nach ${leistung.dauer_min} für ${therapieText}`)) {
                         dauerInput.value = leistung.dauer_min;
+                    }
+                }
+            }
+
+            // === USt ===
+            const ustInput = document.getElementById("ust");
+            if (ustInput) {
+                const currentUst = ustInput.checked ? 1 : 0;
+                const standardUst = parseInt(leistung.ust) || 0;
+                if (currentUst !== standardUst) {
+                    const therapieText = leistung.bezeichnung || "diese";
+                    const vonText = currentUst === 1 ? "mit USt" : "ohne USt";
+                    const nachText = standardUst === 1 ? "mit USt" : "ohne USt";
+                    if (confirm(`Umstellung USt von ${vonText} nach ${nachText} für ${therapieText}`)) {
+                        ustInput.checked = standardUst === 1;
                     }
                 }
             }

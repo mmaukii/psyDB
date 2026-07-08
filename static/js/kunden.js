@@ -1368,7 +1368,8 @@ document.addEventListener("change", async function (e) {
     if (e.target.id === "therapieform") {
         const stundensatzInput = document.getElementById("stundensatz");
         const dauerInput = document.getElementById("dauer_min");
-        if (!stundensatzInput && !dauerInput) return;
+        const ustInput = document.getElementById("ust");
+        if (!stundensatzInput && !dauerInput && !ustInput) return;
 
         // Hole die Leistungen und suche die passende
         try {
@@ -1400,7 +1401,7 @@ document.addEventListener("change", async function (e) {
                         : currentValue !== String(standardWert);
                     if (isDifferent) {
                         let therapieText = leistung.bezeichnung || "dieser";
-                        if (confirm(`Der eingegebene Betrag (${currentValue}) weicht vom Standardbetrag für ${therapieText} (${standardWert}) ab. Soll der Standardbetrag übernommen werden?`)) {
+                        if (confirm(`Umstellung Betrag von ${currentValue} auf ${standardWert} für ${therapieText}?`)) {
                             stundensatzInput.value = standardWert;
                         }
                     }
@@ -1424,9 +1425,23 @@ document.addEventListener("change", async function (e) {
                         : currentDauer !== String(standardDauer);
                     if (isDifferent) {
                         let therapieText = leistung.bezeichnung || "dieser";
-                        if (confirm(`Die eingegebene Dauer (${currentDauer}) weicht von der Standarddauer für ${therapieText} (${standardDauer}) ab. Soll die Standarddauer übernommen werden?`)) {
+                        if (confirm(`Umstellung Dauer von ${currentDauer} auf ${standardDauer} für ${therapieText}?`)) {
                             dauerInput.value = standardDauer;
                         }
+                    }
+                }
+            }
+
+            // === USt ===
+            if (ustInput) {
+                const currentUst = ustInput.checked ? 1 : 0;
+                const standardUst = parseInt(leistung.ust) || 0;
+                if (currentUst !== standardUst) {
+                    const therapieText = leistung.bezeichnung || "dieser";
+                    const vonText = currentUst === 1 ? "mit USt" : "ohne USt";
+                    const nachText = standardUst === 1 ? "mit USt" : "ohne USt";
+                    if (confirm(`Umstellung USt von ${vonText} auf ${nachText} für ${therapieText}?`)) {
+                        ustInput.checked = standardUst === 1;
                     }
                 }
             }
