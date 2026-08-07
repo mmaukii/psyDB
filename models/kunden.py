@@ -12,6 +12,7 @@ class Kunde(db.Model):
     adresse = db.Column(EncryptedString)
     plz = db.Column(EncryptedString)
     ort = db.Column(EncryptedString)
+    tel = db.Column(EncryptedString)
 
     stundensatz = db.Column(db.Numeric)
     kuerzel = db.Column(db.String, unique=True, nullable=False)

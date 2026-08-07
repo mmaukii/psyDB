@@ -179,6 +179,7 @@ kundentabelle.addEventListener("click", async (e) => {
     form.adresse.value = row.dataset.adresse || "";
     form.plz.value = row.dataset.plz || "";
     form.ort.value = row.dataset.ort || "";
+    form.tel.value = row.dataset.tel || "";
     form.kuerzel.value = row.dataset.kuerzel || "";
     if (kuerzelInput) {
         kuerzelInput.dataset.original = (row.dataset.kuerzel || "").toLowerCase();
@@ -1043,6 +1044,7 @@ async function reloadKundenTabelle() {
             data-adresse="${k.adresse}"
             data-plz="${k.plz}"
             data-ort="${k.ort}"
+            data-tel="${k.tel || ''}"
             data-stundensatz="${stundensatzFormatted}"
             data-dauer_min="${k.dauer_min || ''}"
             data-kuerzel="${k.kuerzel}"

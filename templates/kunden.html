@@ -26,6 +26,7 @@
 						data-adresse="{{ k['adresse'] }}"
 						data-plz="{{ k['plz'] }}"
 						data-ort="{{ k['ort'] }}"
+						data-tel="{{ k['tel'] }}"
 						data-erminesatz="{{ k['stundensatz'] }}"
 						data-kuerzel="{{ k['kuerzel'] }}"
 						data-geschlecht="{{ k['geschlecht'] }}"
@@ -115,14 +116,19 @@
 					<input type="text" name="adresse" id="adresse">
 				</div>
 
-				<div class="field"style="grid-column: span 2;">
+				<div class="field"style="grid-column: span 1;">
 					<label for="plz">PLZ:</label>
-					<input type="text" name="plz" id="plz">
+					<input type="text"F name="plz" id="plz">
 				</div>
 
-				<div class="field"style="grid-column: span 3;">
+				<div class="field"style="grid-column: span 2;">
 					<label for="ort">Ort:</label>
 					<input type="text" name="ort" id="ort">
+				</div>
+
+				<div class="field" style="grid-column: span 3;">
+					<label for="tel">Telefonnummer:</label>
+					<input type="text" name="tel" id="tel">
 				</div>
 
 				
@@ -133,6 +139,7 @@
 						<option value="">– bitte wählen –</option>
 						<option value="m">Männlich</option>
 						<option value="w">Weiblich</option>
+						<option value="w">Paar</option>
 						<option value="d">Divers</option>
 					</select>
 				</div>

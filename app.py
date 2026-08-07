@@ -168,10 +168,35 @@ def migrate_leistungen_add_ust_if_needed():
     finally:
         conn.close()
 
+
+def migrate_kunden_add_tel_if_needed():
+    """Ergänzt kunden.tel, falls die Spalte in einer bestehenden DB noch fehlt."""
+    conn = sqlite3.connect(DB_FILE)
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='kunden'")
+        if not cur.fetchone():
+            return
+
+        cur.execute("PRAGMA table_info(kunden)")
+        columns = cur.fetchall()
+        has_tel = any(col[1] == "tel" for col in columns)
+        if has_tel:
+            return
+
+        cur.execute("ALTER TABLE kunden ADD COLUMN tel VARCHAR")
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
 with app.app_context():
     db.create_all()
     migrate_rechnungsnr_to_text_if_needed()
     migrate_leistungen_add_ust_if_needed()
+    migrate_kunden_add_tel_if_needed()
     # Initiale Programmvariablen einfügen, falls nicht vorhanden
     from models import Programmvariable
     from models import Standort

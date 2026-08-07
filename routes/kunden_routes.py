@@ -55,6 +55,7 @@ def get_all_kunden():
         "adresse": k.adresse,
         "plz": k.plz,
         "ort": k.ort,
+        "tel": k.tel,
         "stundensatz": k.stundensatz,
         "kuerzel": k.kuerzel,
         "geschlecht": k.geschlecht,
@@ -85,6 +86,7 @@ def get_aktive_kunden():
         "adresse": k.adresse,
         "plz": k.plz,
         "ort": k.ort,
+        "tel": k.tel,
         "stundensatz": k.stundensatz,
         "kuerzel": k.kuerzel,
         "geschlecht": k.geschlecht,
@@ -115,6 +117,7 @@ def get_inaktive_kunden():
         "adresse": k.adresse,
         "plz": k.plz,
         "ort": k.ort,
+        "tel": k.tel,
         "stundensatz": k.stundensatz,
         "kuerzel": k.kuerzel,
         "geschlecht": k.geschlecht,
@@ -145,6 +148,7 @@ def get_kunde(id):
         "adresse": k.adresse,
         "plz": k.plz,
         "ort": k.ort,
+        "tel": k.tel,
         "stundensatz": k.stundensatz,
         "kuerzel": k.kuerzel,
         "geschlecht": k.geschlecht,
@@ -190,6 +194,7 @@ def add_kunde():
         adresse=data.get("adresse"),
         plz=data.get("plz"),
         ort=data.get("ort"),
+        tel=data.get("tel"),
         stundensatz=_to_float_or_none(data.get("stundensatz")),
         kuerzel=kuerzel,
         geschlecht=data.get("geschlecht"),
@@ -229,7 +234,7 @@ def update_kunde(id):
                 return jsonify({"success": False, "error": "Kürzel bereits vergeben"}), 409
 
     for field in [
-        "nachname","vorname","email","adresse","plz","ort",
+        "nachname","vorname","email","adresse","plz","ort","tel",
         "stundensatz","kuerzel","geschlecht","gebdatum","ust",
         "rechnungTextObenVorgabe","rechnungTextUntenVorgabe",
         "doku","standort_id","druckvorlage_id","therapieform","aktiv",
