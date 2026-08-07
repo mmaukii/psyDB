@@ -21,6 +21,36 @@
     <div id="auswertung-therapieformtabelle"></div><br>
     <div id="auswertung-rechnungstabelle"></div><br>
 
+    <hr style="border: none; border-top: 2px solid #ccc; margin: 40px 0;">
+    <h2 style="margin: 0 0 10px 0;">Anonyme Rechnungsausgabe</h2>
+    <p style="margin: 0 0 14px 0; color: #666; font-size: 0.95em;">
+        Exportiert alle Rechnungen und Mahnungen im gewählten Zeitraum als anonymisierte PDFs.
+        Name, Adresse sowie PLZ/Ort der Kunden werden als schwarzer Balken ausgegeben.
+    </p>
+    <p style="margin: 0 0 14px 0; color: #666; font-size: 0.95em;">
+        Die Ablage erfolgt automatisch im lokalen Anwendungsverzeichnis im Ordner <strong>Exportordner</strong>.
+    </p>
+    <div id="anonym-export-controls" style="display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap; margin-bottom:10px;">
+        <div>
+            <label for="anonym-export-start">Start</label><br>
+            <input type="date" id="anonym-export-start">
+        </div>
+        <div>
+            <label for="anonym-export-end">Ende</label><br>
+            <input type="date" id="anonym-export-end">
+        </div>
+        <div style="min-width: 320px;">
+            <label style="display:flex; gap:8px; align-items:center; margin-top: 20px;">
+                <input type="checkbox" id="anonym-export-mahnungen-nur-rechnungen" checked>
+                <span>Mahnungen nur zu Rechnungen im Zeitraum</span>
+            </label>
+        </div>
+        <div>
+            <button type="button" id="anonym-export-run-btn">Export starten</button>
+        </div>
+    </div>
+    <div id="anonym-export-status" style="font-size:0.95em;"></div>
+
 </div>
 
 <style>

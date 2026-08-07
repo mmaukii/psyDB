@@ -32,6 +32,26 @@ def _append_multiline_paragraphs(story, text, style, space_after=2):
             story.append(Spacer(1, space_after * mm))
 
 
+def _append_anonymized_address_block(story):
+    bars = [
+        (68 * mm, 5.2 * mm),
+        (92 * mm, 5.2 * mm),
+        (75 * mm, 5.2 * mm),
+    ]
+    for width, height in bars:
+        bar_table = Table([[""]], colWidths=[width], rowHeights=[height])
+        bar_table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (0, 0), colors.black),
+            ("LEFTPADDING", (0, 0), (0, 0), 0),
+            ("RIGHTPADDING", (0, 0), (0, 0), 0),
+            ("TOPPADDING", (0, 0), (0, 0), 0),
+            ("BOTTOMPADDING", (0, 0), (0, 0), 0),
+        ]))
+        story.append(bar_table)
+        story.append(Spacer(1, 1.2 * mm))
+    story.append(Spacer(1, 3.4 * mm))
+
+
 def _format_date_de(value):
     if not value:
         return ""
@@ -328,7 +348,7 @@ def delete_mahnung(id):
     db.session.commit()
     return jsonify({"success": True})
 
-def generate_mahnung_pdf(mahnung_id, save_to_disk=False):
+def generate_mahnung_pdf(mahnung_id, save_to_disk=False, anonymize=False, output_dir=None):
     """Hilfsfunktion: erzeugt PDF + QR-Code für Mahnung und gibt die wichtigen Infos zurück"""
     mahnung = Mahnung.query.get_or_404(mahnung_id)
     rechnung = Rechnung.query.get_or_404(mahnung.rechnung_id)
@@ -355,7 +375,8 @@ def generate_mahnung_pdf(mahnung_id, save_to_disk=False):
     # Kunde + Standort
     kunde = Kunde.query.get_or_404(termine_json[0]["kunde_id"]) if termine_json else None
     standort = kunde.standort if kunde else None
-    _validate_encrypted_pdf_password_or_raise(kunde)
+    if not anonymize:
+        _validate_encrypted_pdf_password_or_raise(kunde)
 
     # Zahlungsziel
     _, zahlungsziel_mahnung, mahnspesen, _ = get_mahnung_config()
@@ -419,25 +440,30 @@ ReNR:{rechnungs_nr}_{mahnung.mahnungsnr}.Mahnung
     # PDF-Dateiname
     now_str = datetime.now().strftime("%y%m%d_%H%M")
     nachname = kunde.nachname if kunde else "kunde"
-    pdf_filename = f"Rechnung_Nr_{rechnungs_nr}_{mahnung.mahnungsnr}Mahnung_{now_str}_{nachname}.pdf"
+    if anonymize:
+        pdf_filename = f"Rechnung_Nr_{rechnungs_nr}_{mahnung.mahnungsnr}Mahnung_{now_str}_anonym.pdf"
+    else:
+        pdf_filename = f"Rechnung_Nr_{rechnungs_nr}_{mahnung.mahnungsnr}Mahnung_{now_str}_{nachname}.pdf"
     import io
     rechnungs_pfad_var = Programmvariable.query.filter_by(name="rechnungs_pfad").first()
-    rechnungs_pfad = rechnungs_pfad_var.wert.strip() if rechnungs_pfad_var and rechnungs_pfad_var.wert else ""
+    rechnungs_pfad = (output_dir or "").strip()
+    if not rechnungs_pfad and rechnungs_pfad_var and rechnungs_pfad_var.wert:
+        rechnungs_pfad = rechnungs_pfad_var.wert.strip()
     if save_to_disk and rechnungs_pfad:
         if not os.path.isabs(rechnungs_pfad) and rechnungs_pfad:
             # Fehler: Pfad ist nicht absolut
             from flask import flash
             flash("Der Ablagepfad für Mahnungen muss absolut sein. PDF wird nicht gespeichert.", "warning")
             pdf_buffer = io.BytesIO()
-            doc = _create_mahnung_doc(pdf_buffer, kunde)
+            doc = _create_mahnung_doc(pdf_buffer, None if anonymize else kunde)
         else:
             folder_path = rechnungs_pfad
             os.makedirs(folder_path, exist_ok=True)
             pdf_path = os.path.join(folder_path, pdf_filename)
-            doc = _create_mahnung_doc(pdf_path, kunde)
+            doc = _create_mahnung_doc(pdf_path, None if anonymize else kunde)
     else:
         pdf_buffer = io.BytesIO()
-        doc = _create_mahnung_doc(pdf_buffer, kunde)
+        doc = _create_mahnung_doc(pdf_buffer, None if anonymize else kunde)
 
     styles = getSampleStyleSheet()
     styles.add(ParagraphStyle(name="BodySmall", parent=styles["Normal"], fontSize=9, leading=12))
@@ -514,7 +540,9 @@ ReNR:{rechnungs_nr}_{mahnung.mahnungsnr}.Mahnung
     story.append(meta_table)
     story.append(Spacer(1, 4 * mm))
 
-    if kunde:
+    if anonymize:
+        _append_anonymized_address_block(story)
+    elif kunde:
         story.append(Paragraph(escape(f"{kunde.vorname or ''} {kunde.nachname or ''}".strip()), styles["TopName"]))
         if kunde.adresse:
             story.append(Paragraph(escape(kunde.adresse), styles["BodySmall"]))

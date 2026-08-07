@@ -2,6 +2,62 @@ document.addEventListener('DOMContentLoaded', function() {
     // Nur auf der Auswertungsseite aktiv
     if (!document.getElementById('auswertung-jahrestabelle')) return;
 
+    initAnonymExportControls();
+
+    function initAnonymExportControls() {
+        const startInput = document.getElementById('anonym-export-start');
+        const endInput = document.getElementById('anonym-export-end');
+        const remindersOnlyForInvoicesInput = document.getElementById('anonym-export-mahnungen-nur-rechnungen');
+        const runBtn = document.getElementById('anonym-export-run-btn');
+        const statusElem = document.getElementById('anonym-export-status');
+
+        if (!startInput || !endInput || !remindersOnlyForInvoicesInput || !runBtn || !statusElem) {
+            return;
+        }
+
+        const today = new Date();
+        const firstDay = new Date(today.getFullYear(), 0, 1);
+        if (!startInput.value) startInput.value = firstDay.toISOString().slice(0, 10);
+        if (!endInput.value) endInput.value = today.toISOString().slice(0, 10);
+
+        runBtn.addEventListener('click', async function() {
+            const payload = {
+                start_date: startInput.value,
+                end_date: endInput.value,
+                reminders_only_for_invoices: remindersOnlyForInvoicesInput.checked
+            };
+
+            if (!payload.start_date || !payload.end_date) {
+                statusElem.textContent = 'Bitte Start- und Enddatum ausfüllen.';
+                return;
+            }
+            runBtn.disabled = true;
+            statusElem.textContent = 'Export läuft...';
+            try {
+                const response = await fetch('/api/auswertung/anonym-export', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await response.json();
+                if (!response.ok || !data.success) {
+                    statusElem.textContent = data.error || 'Export fehlgeschlagen.';
+                    return;
+                }
+
+                let message = `Export abgeschlossen. Rechnungen: ${data.rechnungen_count}, Mahnungen: ${data.mahnungen_count}. Ordner: ${data.export_folder}`;
+                if (Array.isArray(data.errors) && data.errors.length > 0) {
+                    message += ` Fehler: ${data.errors.join(' | ')}`;
+                }
+                statusElem.textContent = message;
+            } catch (error) {
+                statusElem.textContent = 'Export fehlgeschlagen.';
+            } finally {
+                runBtn.disabled = false;
+            }
+        });
+    }
+
     // 1. Jahrestabelle laden und anzeigen
     fetch('/api/auswertung/jahrestabelle')
         .then(res => res.json())

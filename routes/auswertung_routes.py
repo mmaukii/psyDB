@@ -1,8 +1,29 @@
-from flask import Blueprint, render_template, jsonify, request
-from models import Rechnung, Termin, Gruppentermin, Kunde, Gruppe
+from flask import Blueprint, render_template, jsonify, request, current_app as app
+from models import Rechnung, Termin, Gruppentermin, Kunde, Gruppe, Mahnung
 from sqlalchemy import extract, func
+from datetime import datetime
+import os
 
 auswertung_bp = Blueprint("auswertung", __name__)
+
+
+def _parse_date_or_none(value):
+    if not value:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    try:
+        return datetime.strptime(text[:10], "%Y-%m-%d").date()
+    except Exception:
+        return None
+
+
+def _date_in_range(value, start_date, end_date):
+    parsed = _parse_date_or_none(value)
+    if not parsed:
+        return False
+    return start_date <= parsed <= end_date
 
 
 
@@ -320,3 +341,75 @@ def auswertung_therapieformen():
     # Nach Einnahmen sortieren (optional)
     result.sort(key=lambda x: x['einnahmen_gesamt'], reverse=True)
     return jsonify(result)
+
+
+@auswertung_bp.post("/api/auswertung/anonym-export")
+def auswertung_anonym_export():
+    data = request.get_json() or {}
+    start_date = _parse_date_or_none(data.get("start_date"))
+    end_date = _parse_date_or_none(data.get("end_date"))
+    reminders_only_for_invoices = bool(data.get("reminders_only_for_invoices", True))
+
+    if not start_date or not end_date:
+        return jsonify({"success": False, "error": "Start- und Enddatum sind erforderlich (YYYY-MM-DD)."}), 400
+    if end_date < start_date:
+        return jsonify({"success": False, "error": "Enddatum darf nicht vor dem Startdatum liegen."}), 400
+
+    export_stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    period_label = f"{start_date.strftime('%Y%m%d')}_{end_date.strftime('%Y%m%d')}"
+    export_base = os.path.join(app.root_path, "Exportordner")
+    export_root = os.path.join(export_base, f"Anonymer_Export_{period_label}_{export_stamp}")
+    rechnungen_dir = os.path.join(export_root, "Rechnungen")
+    mahnungen_dir = os.path.join(export_root, "Mahnungen")
+    os.makedirs(rechnungen_dir, exist_ok=True)
+    os.makedirs(mahnungen_dir, exist_ok=True)
+
+    rechnungen = [
+        r for r in Rechnung.query.order_by(Rechnung.datum.asc(), Rechnung.rechnungsnr.asc()).all()
+        if _date_in_range(r.datum, start_date, end_date)
+    ]
+    rechnung_ids_im_zeitraum = {r.id for r in rechnungen}
+    mahnungen = [
+        m for m in Mahnung.query.order_by(Mahnung.datum.asc(), Mahnung.mahnungsnr.asc()).all()
+        if _date_in_range(m.datum, start_date, end_date)
+        and (not reminders_only_for_invoices or m.rechnung_id in rechnung_ids_im_zeitraum)
+    ]
+
+    from routes.rechnungen_routes import generate_rechnung_pdf
+    from routes.mahnungen_routes import generate_mahnung_pdf
+
+    errors = []
+    exported_rechnungen = 0
+    exported_mahnungen = 0
+
+    for rechnung in rechnungen:
+        try:
+            generate_rechnung_pdf(
+                rechnung.id,
+                save_to_disk=True,
+                anonymize=True,
+                output_dir=rechnungen_dir,
+            )
+            exported_rechnungen += 1
+        except Exception as exc:
+            errors.append(f"Rechnung {rechnung.rechnungsnr or rechnung.id}: {str(exc)}")
+
+    for mahnung in sorted(mahnungen, key=lambda m: (str(m.datum or ""), int(m.mahnungsnr or 0), int(m.id or 0))):
+        try:
+            generate_mahnung_pdf(
+                mahnung.id,
+                save_to_disk=True,
+                anonymize=True,
+                output_dir=mahnungen_dir,
+            )
+            exported_mahnungen += 1
+        except Exception as exc:
+            errors.append(f"Mahnung {mahnung.mahnungsnr or mahnung.id}: {str(exc)}")
+
+    return jsonify({
+        "success": True,
+        "export_folder": export_root,
+        "rechnungen_count": exported_rechnungen,
+        "mahnungen_count": exported_mahnungen,
+        "errors": errors,
+    })

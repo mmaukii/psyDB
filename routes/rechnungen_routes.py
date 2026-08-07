@@ -86,6 +86,26 @@ def _append_multiline_paragraphs(story, text, style, space_after=2):
             story.append(Spacer(1, space_after * mm))
 
 
+def _append_anonymized_address_block(story, doc_width):
+    bars = [
+        (68 * mm, 5.2 * mm),
+        (92 * mm, 5.2 * mm),
+        (75 * mm, 5.2 * mm),
+    ]
+    for width, height in bars:
+        bar_table = Table([[""]], colWidths=[width], rowHeights=[height])
+        bar_table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (0, 0), colors.black),
+            ("LEFTPADDING", (0, 0), (0, 0), 0),
+            ("RIGHTPADDING", (0, 0), (0, 0), 0),
+            ("TOPPADDING", (0, 0), (0, 0), 0),
+            ("BOTTOMPADDING", (0, 0), (0, 0), 0),
+        ]))
+        story.append(bar_table)
+        story.append(Spacer(1, 1.2 * mm))
+    story.append(Spacer(1, 3.4 * mm))
+
+
 def _format_date_de(value):
     if not value:
         return ""
@@ -494,7 +514,7 @@ def get_termine_fuer_rechnung(rechnung_id):
 
 
 
-def generate_rechnung_pdf(rechnung_id, save_to_disk=False):
+def generate_rechnung_pdf(rechnung_id, save_to_disk=False, anonymize=False, output_dir=None):
     """Rechnung laden und mit ReportLab als PDF erzeugen."""
 
     r = Rechnung.query.get_or_404(rechnung_id)
@@ -527,7 +547,8 @@ def generate_rechnung_pdf(rechnung_id, save_to_disk=False):
 
     kunde = Kunde.query.get_or_404(termine_json[0]["kunde_id"]) if termine_json else None
     standort = kunde.standort if kunde else None
-    _validate_encrypted_pdf_password_or_raise(kunde)
+    if not anonymize:
+        _validate_encrypted_pdf_password_or_raise(kunde)
 
     # Gesamtbetrag
     gesamtbetrag = sum(s["betrag"] for s in termine_json)
@@ -554,23 +575,30 @@ def generate_rechnung_pdf(rechnung_id, save_to_disk=False):
     is_therapie_kkasse_template = druckvorlage and int(kunde.druckvorlage_id) == 2
     is_unternehmerisch_template = druckvorlage and druckvorlage["kuerzel"] == "sup"
     kuerzel = kunde.kuerzel if kunde else "kunde"
-    pdf_filename = f"ReNr_{rechnungs_nr}_{now_str}{druckvorlage_kuerzel}_{kuerzel}.pdf"
+    if anonymize:
+        pdf_filename = f"ReNr_{rechnungs_nr}_{now_str}{druckvorlage_kuerzel}_anonym.pdf"
+    else:
+        pdf_filename = f"ReNr_{rechnungs_nr}_{now_str}{druckvorlage_kuerzel}_{kuerzel}.pdf"
     # Speicherpfad aus Programmvariable rechnungs_pfad, sonst Standard
     rechnungs_pfad_var = Programmvariable.query.filter_by(name='rechnungs_pfad').first()
     import io
-    if save_to_disk and rechnungs_pfad_var and rechnungs_pfad_var.wert:
-        pfad = rechnungs_pfad_var.wert.strip()
+    selected_output_dir = (output_dir or "").strip()
+    if not selected_output_dir and rechnungs_pfad_var and rechnungs_pfad_var.wert:
+        selected_output_dir = rechnungs_pfad_var.wert.strip()
+
+    if save_to_disk and selected_output_dir:
+        pfad = selected_output_dir
         if not os.path.isabs(pfad):
             # Fehler: Pfad ist nicht absolut
             from flask import flash
             flash("Der Ablagepfad für Rechnungen muss absolut sein. PDF wird nicht gespeichert.", "warning")
             pdf_buffer = io.BytesIO()
-            doc = _create_rechnung_doc(pdf_buffer, kunde)
+            doc = _create_rechnung_doc(pdf_buffer, None if anonymize else kunde)
         else:
             folder_path = pfad
             os.makedirs(folder_path, exist_ok=True)
             pdf_path = os.path.join(folder_path, pdf_filename)
-            doc = _create_rechnung_doc(pdf_path, kunde)
+            doc = _create_rechnung_doc(pdf_path, None if anonymize else kunde)
         doc.title = f"Rnr{rechnungs_nr}"
         # ... story und rest wie gehabt ...
         # (story wird weiter unten befüllt)
@@ -581,7 +609,7 @@ def generate_rechnung_pdf(rechnung_id, save_to_disk=False):
     else:
         # Nur temporär im Speicher erzeugen
         pdf_buffer = io.BytesIO()
-        doc = _create_rechnung_doc(pdf_buffer, kunde)
+        doc = _create_rechnung_doc(pdf_buffer, None if anonymize else kunde)
         doc.title = f"Rnr{rechnungs_nr}"
         # ... story und rest wie gehabt ...
         # (story wird weiter unten befüllt)
@@ -674,7 +702,9 @@ ReNR:{rechnungs_nr}
     story.append(Spacer(1, 8 * mm))
     rechnungsdatum_de = _format_date_de(r.datum)
     story.append(Paragraph(f"<b>Rechnungsdatum:</b> {escape(rechnungsdatum_de)}", styles["BodyRight"]))
-    if kunde:
+    if anonymize:
+        _append_anonymized_address_block(story, doc.width)
+    elif kunde:
         story.append(Paragraph(escape(f"{kunde.vorname or ''} {kunde.nachname or ''}".strip()), styles["TopName"]))
         if kunde.adresse:
             story.append(Paragraph(escape(kunde.adresse), styles["BodySmall"]))
@@ -806,7 +836,7 @@ ReNR:{rechnungs_nr}
 
     doc.build(story, onFirstPage=_draw_footer, onLaterPages=_draw_footer, canvasmaker=NumberedCanvas)
 
-    if save_to_disk and rechnungs_pfad_var and rechnungs_pfad_var.wert:
+    if save_to_disk and selected_output_dir and os.path.isabs(selected_output_dir):
         return pdf_path, kunde, rechnungs_nr, kunde.nachname if kunde else ""
     else:
         pdf_buffer.seek(0)
