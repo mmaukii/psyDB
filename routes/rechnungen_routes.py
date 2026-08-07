@@ -867,6 +867,11 @@ def rechnung_mail(rechnung_id):
     print(nachname)
 
     if kunde:
+        pdf_password = str(getattr(kunde, "pdf_passwort", "") or "").strip()
+        is_pdf_encrypted = _is_pdf_encryption_enabled() and bool(pdf_password)
+        pdf_status_text = "VERSCHLUESSELT" if is_pdf_encrypted else "NICHT VERSCHLUESSELT"
+        sender_warning = "ABSENDER DER MAIL PRUEFEN!"
+
         recipient = str(kunde.email or "").strip()
         if not recipient:
             return jsonify({
@@ -952,7 +957,12 @@ def rechnung_mail(rechnung_id):
             "error": "Kein Kunde zur Rechnung gefunden. Versand nicht möglich."
         }), 400
 
-    return jsonify({"success": True})
+    return jsonify({
+        "success": True,
+        "pdf_encrypted": is_pdf_encrypted,
+        "pdf_encryption_status": pdf_status_text,
+        "mail_sender_warning": sender_warning,
+    })
 
 
 

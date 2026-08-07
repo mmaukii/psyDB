@@ -654,6 +654,11 @@ def mahnung_mail(mahnung_id):
         return jsonify({"success": False, "error": str(exc)}), 400
 
     if kunde:
+        pdf_password = str(getattr(kunde, "pdf_passwort", "") or "").strip()
+        is_pdf_encrypted = _is_pdf_encryption_enabled() and bool(pdf_password)
+        pdf_status_text = "VERSCHLUESSELT" if is_pdf_encrypted else "NICHT VERSCHLUESSELT"
+        sender_warning = "ABSENDER DER MAIL PRUEFEN!"
+
         recipient = str(kunde.email or "").strip()
         if not recipient:
             return jsonify({
@@ -703,7 +708,13 @@ def mahnung_mail(mahnung_id):
             "error": "Kein Kunde zur Mahnung gefunden. Versand nicht möglich."
         }), 400
 
-    return jsonify({"success": True, "pdf_path": pdf_path})
+    return jsonify({
+        "success": True,
+        "pdf_path": pdf_path,
+        "pdf_encrypted": is_pdf_encrypted,
+        "pdf_encryption_status": pdf_status_text,
+        "mail_sender_warning": sender_warning,
+    })
 
 @mahnungen_bp.get("/mahnungen/pdf/<int:mahnung_id>")
 def mahnung_pdf(mahnung_id):

@@ -465,6 +465,11 @@ async function ladeRechnungen() {
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
           alert(data.error || "Mail kann nicht versendet werden, weil keine E-Mail-Adresse hinterlegt ist.");
+        } else {
+          const data = await response.json().catch(() => ({}));
+          const pdfStatus = data.pdf_encryption_status || "UNBEKANNT";
+          const senderWarning = data.mail_sender_warning || "ABSENDER DER MAIL PRUEFEN!";
+          alert(`PDF STATUS: ${pdfStatus}\n${senderWarning}`);
         }
       } catch (err) {
         console.error(err);
@@ -641,6 +646,11 @@ async function ladeMahnungen(rechnungId) {
                   if (!response.ok) {
                     const data = await response.json().catch(() => ({}));
                     alert(data.error || "Mail kann nicht versendet werden, weil keine E-Mail-Adresse hinterlegt ist.");
+                  } else {
+                    const data = await response.json().catch(() => ({}));
+                    const pdfStatus = data.pdf_encryption_status || "UNBEKANNT";
+                    const senderWarning = data.mail_sender_warning || "ABSENDER DER MAIL PRUEFEN!";
+                    alert(`PDF STATUS: ${pdfStatus}\n${senderWarning}`);
                   }
                 } catch (err) {
                   console.error(err);

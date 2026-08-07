@@ -610,26 +610,37 @@ document.getElementById('getSelectedButton').addEventListener('click', () => {
             })
         })
     .then(response => response.json())
-    .then(data => {
+    .then(async data => {
         if (data.success) {
             // Rechnungsnummern und IDs extrahieren
             const rechnungsNrs = data.rechnungen.map(r => r.rechnungsnr);
             const rechnungenMitEmail = data.rechnungen.filter(r => r.hat_email);
             const rechnungenOhneEmail = data.rechnungen.filter(r => !r.hat_email);
             console.log("Neue Rechnungsnummern vom Server:", rechnungsNrs);
-            alert(`Neue Rechnungen erstellt! Nummern: ${rechnungsNrs.join(", ")}`);
+            const infoLines = [`Neue Rechnungen erstellt! Nummern: ${rechnungsNrs.join(", ")}`];
 
             if (rechnungenOhneEmail.length > 0) {
                 const fehlendeKunden = rechnungenOhneEmail
                     .map(r => `${r.kunde_name || `Kunde ${r.kunde_id}`} (ReNr ${r.rechnungsnr})`)
                     .join("\n");
-
-                alert(
-                    "Hinweis: Für folgende Kunden ist keine E-Mail-Adresse hinterlegt. " +
-                    "Die Rechnungen wurden erstellt, wird aber nicht automatisch per mail versendet.\n\n" +
-                    fehlendeKunden       
+                infoLines.push(
+                    "Hinweis: Für folgende Kunden ist keine E-Mail-Adresse hinterlegt. Die Rechnungen wurden erstellt, werden aber nicht automatisch per Mail versendet:\n" +
+                    fehlendeKunden
                 );
             }
+
+            let pdfStatusHinweis = "UNBEKANNT";
+            try {
+                const encResp = await fetch('/api/programmvariablen/by-name/pdf_ausgabe_verschluesseln');
+                if (encResp.ok) {
+                    const encData = await encResp.json();
+                    const encEnabled = String(encData?.wert ?? "0").trim() === "1";
+                    pdfStatusHinweis = encEnabled ? "VERSCHLUESSELT" : "NICHT VERSCHLUESSELT";
+                }
+            } catch (e) {
+                console.warn("PDF-Verschlüsselungsstatus konnte nicht geladen werden:", e);
+            }
+            infoLines.push(`PDF STATUS: ${pdfStatusHinweis}.`);
 
             // Offene Termine aktualisieren und Auswahl zurücksetzen
             ladeTermine();
@@ -637,19 +648,63 @@ document.getElementById('getSelectedButton').addEventListener('click', () => {
             document.querySelectorAll(".selectRow").forEach(cb => cb.checked = false);
             document.getElementById("selectAllTermine").checked = false;
 
-            // Für jede neue Rechnungs-ID die PDF erzeugen
-            rechnungenMitEmail.forEach(r => {
-                const id = r.rechnung_id;
-                fetch(`/api/rechnungen/mail/${id}`, { method: "GET" })
-                    .then(resp => {
+            if (rechnungenMitEmail.length > 0) {
+                const bestaetigungsText = [
+                    ...infoLines,
+                    `Es sind ${rechnungenMitEmail.length} Rechnung(en) mit E-Mail-Adresse vorhanden.`,
+                    "Das Mailprogramm wird jetzt geöffnet."
+                ].join("\n\n");
+                alert(bestaetigungsText);
+            } else {
+                alert(infoLines.join("\n\n"));
+                return;
+            }
+
+            // Für jede neue Rechnungs-ID Mail/PDF erzeugen und Verschlüsselungsstatus sammeln
+            const mailResults = await Promise.all(
+                rechnungenMitEmail.map(async (r) => {
+                    const id = r.rechnung_id;
+                    try {
+                        const resp = await fetch(`/api/rechnungen/mail/${id}`, { method: "GET" });
                         if (!resp.ok) {
-                            console.error(`Fehler bei PDF für Rechnung ${id} (Status: ${resp.status})`);
-                        } else {
-                            console.log(`PDF erfolgreich für Rechnung ${id} erstellt`);
+                            const errData = await resp.json().catch(() => ({}));
+                            return {
+                                ok: false,
+                                rechnungsnr: r.rechnungsnr,
+                                error: errData.error || `Fehler bei Rechnung ${id} (Status: ${resp.status})`
+                            };
                         }
-                    })
-                    .catch(err => console.error(`Fetch-Fehler für Rechnung ${id}:`, err));
-            });
+                        const payload = await resp.json().catch(() => ({}));
+                        return {
+                            ok: true,
+                            rechnungsnr: r.rechnungsnr,
+                            encrypted: !!payload.pdf_encrypted,
+                            status: payload.pdf_encryption_status || "UNBEKANNT",
+                            senderWarning: payload.mail_sender_warning || "ABSENDER DER MAIL PRUEFEN!"
+                        };
+                    } catch (err) {
+                        return {
+                            ok: false,
+                            rechnungsnr: r.rechnungsnr,
+                            error: `Fetch-Fehler für Rechnung ${id}: ${err}`
+                        };
+                    }
+                })
+            );
+
+            if (mailResults.length > 0) {
+                const okResults = mailResults.filter(x => x.ok);
+                const failResults = mailResults.filter(x => !x.ok);
+
+                infoLines.push(`PDF/Mail: ${okResults.length} erfolgreich, ${failResults.length} fehlgeschlagen.`);
+                if (okResults.length > 0) {
+                    infoLines.push("ABSENDER DER MAIL PRUEFEN!");
+                }
+                if (failResults.length > 0) {
+                    infoLines.push("Fehler:");
+                    failResults.forEach(x => infoLines.push(`- ReNr ${x.rechnungsnr}: ${x.error}`));
+                }
+            }
 
         } else {
             // Fehler z.B. keine Druckvorlage
@@ -657,7 +712,10 @@ document.getElementById('getSelectedButton').addEventListener('click', () => {
             console.error("Fehler beim Erstellen der Rechnung:", data.error);
         }
     })
-    .catch(err => console.error("Fetch-Fehler beim Erstellen der Rechnung:", err));
+    .catch(err => {
+        console.error("Fetch-Fehler beim Erstellen der Rechnung:", err);
+        alert("Fetch-Fehler beim Erstellen der Rechnung.");
+    });
 });
 
 // ================================
