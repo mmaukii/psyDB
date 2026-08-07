@@ -321,6 +321,7 @@ function loadProgrammvariablen() {
         .then(data => {
             const tbody = document.querySelector("#programmvariablenTable tbody");
             tbody.innerHTML = "";
+            const pdfToggle = document.getElementById("pdfAusgabeVerschluesselnToggle");
             // Logo-File laden und anzeigen
             const logoFile = data.find(v => v.name === "logo_file");
             if (logoFile && logoFile.wert) {
@@ -348,8 +349,20 @@ function loadProgrammvariablen() {
                 "webdav_pfad",
                 "webdav_user"
             ];
+
+            const pdfAusgabeVar = data.find(v => v.name === "pdf_ausgabe_verschluesseln");
+            if (pdfToggle) {
+                pdfToggle.checked = !!(pdfAusgabeVar && String(pdfAusgabeVar.wert) === "1");
+                if (pdfAusgabeVar) {
+                    pdfToggle.dataset.id = String(pdfAusgabeVar.id);
+                } else {
+                    delete pdfToggle.dataset.id;
+                }
+            }
+
             data.forEach(v => {
                 if (v.name === "logo_file") return;
+                if (v.name === "pdf_ausgabe_verschluesseln") return;
                 if (standardtextVars.includes(v.name)) {
                     standardtexte.push(v);
                     return;
@@ -469,6 +482,7 @@ document.getElementById("saveProgrammvariablenBtn").addEventListener("click", ()
 document.getElementById("saveStandardtexteBtn").addEventListener("click", () => {
     const stdTbody = document.querySelector("#standardtexteTable tbody");
     const updates = [];
+    const pdfToggle = document.getElementById("pdfAusgabeVerschluesselnToggle");
 
     stdTbody.querySelectorAll("tr").forEach(tr => {
         const textarea = tr.querySelector('textarea[data-field="wert"]');
@@ -476,6 +490,13 @@ document.getElementById("saveStandardtexteBtn").addEventListener("click", () => 
         const wert = textarea.value;
         updates.push({ id: parseInt(id), wert: wert });
     });
+
+    if (pdfToggle && pdfToggle.dataset.id) {
+        updates.push({
+            id: parseInt(pdfToggle.dataset.id),
+            wert: pdfToggle.checked ? "1" : "0"
+        });
+    }
 
     Promise.all(updates.map(update =>
         fetch(`/api/programmvariablen/${update.id}`, {

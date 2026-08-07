@@ -11,6 +11,7 @@ import math
 from xml.sax.saxutils import escape
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
+from reportlab.lib.pdfencrypt import StandardEncryption
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader
@@ -48,6 +49,59 @@ def _format_date_de(value):
 def _ps_single_quote(value):
     """Escapes text for PowerShell single-quoted string literals."""
     return "'" + str(value).replace("'", "''") + "'"
+
+
+def _is_pdf_encryption_enabled():
+    var = Programmvariable.query.filter_by(name="pdf_ausgabe_verschluesseln").first()
+    if not var:
+        return False
+    return str(var.wert or "").strip().lower() in {"1", "true", "ja", "yes", "on"}
+
+
+def _create_mahnung_doc(pdf_target, kunde):
+    doc_kwargs = {
+        "pagesize": A4,
+        "leftMargin": 20 * mm,
+        "rightMargin": 20 * mm,
+        "topMargin": 12 * mm,
+        "bottomMargin": 34 * mm,
+    }
+
+    if _is_pdf_encryption_enabled() and kunde:
+        pdf_password = str(getattr(kunde, "pdf_passwort", "") or "").strip()
+        if pdf_password:
+            doc_kwargs["encrypt"] = StandardEncryption(
+                userPassword=pdf_password,
+                ownerPassword=pdf_password,
+                canPrint=1,
+                canModify=0,
+                canCopy=0,
+                canAnnotate=0,
+            )
+
+    return SimpleDocTemplate(pdf_target, **doc_kwargs)
+
+
+def _validate_encrypted_pdf_password_or_raise(kunde):
+    if not (_is_pdf_encryption_enabled() and kunde):
+        return
+
+    pdf_password = str(getattr(kunde, "pdf_passwort", "") or "").strip()
+    if pdf_password.lower() == "dummy":
+        raise ValueError(
+            "PDF-Ausgabe abgebrochen: Verschlüsselung ist aktiv, aber das PDF-Passwort ist 'dummy'. "
+            "Bitte beim Kunden ein echtes PDF-Passwort hinterlegen."
+        )
+
+
+def _build_pdf_passwort_hinweis_text(kunde):
+    if not (_is_pdf_encryption_enabled() and kunde):
+        return ""
+
+    hint = str(getattr(kunde, "pdf_passwort_hinweis", "") or "").strip()
+    if hint:
+        return f"\n\nHinweis zum PDF-Passwort: {hint}"
+    return "\n\nHinweis zum PDF-Passwort: Bitte den hinterlegten Hinweis verwenden."
 
 
 class NumberedCanvas(pdf_canvas.Canvas):
@@ -301,6 +355,7 @@ def generate_mahnung_pdf(mahnung_id, save_to_disk=False):
     # Kunde + Standort
     kunde = Kunde.query.get_or_404(termine_json[0]["kunde_id"]) if termine_json else None
     standort = kunde.standort if kunde else None
+    _validate_encrypted_pdf_password_or_raise(kunde)
 
     # Zahlungsziel
     _, zahlungsziel_mahnung, mahnspesen, _ = get_mahnung_config()
@@ -374,36 +429,15 @@ ReNR:{rechnungs_nr}_{mahnung.mahnungsnr}.Mahnung
             from flask import flash
             flash("Der Ablagepfad für Mahnungen muss absolut sein. PDF wird nicht gespeichert.", "warning")
             pdf_buffer = io.BytesIO()
-            doc = SimpleDocTemplate(
-                pdf_buffer,
-                pagesize=A4,
-                leftMargin=20 * mm,
-                rightMargin=20 * mm,
-                topMargin=12 * mm,
-                bottomMargin=34 * mm,
-            )
+            doc = _create_mahnung_doc(pdf_buffer, kunde)
         else:
             folder_path = rechnungs_pfad
             os.makedirs(folder_path, exist_ok=True)
             pdf_path = os.path.join(folder_path, pdf_filename)
-            doc = SimpleDocTemplate(
-                pdf_path,
-                pagesize=A4,
-                leftMargin=20 * mm,
-                rightMargin=20 * mm,
-                topMargin=12 * mm,
-                bottomMargin=34 * mm,
-            )
+            doc = _create_mahnung_doc(pdf_path, kunde)
     else:
         pdf_buffer = io.BytesIO()
-        doc = SimpleDocTemplate(
-            pdf_buffer,
-            pagesize=A4,
-            leftMargin=20 * mm,
-            rightMargin=20 * mm,
-            topMargin=12 * mm,
-            bottomMargin=34 * mm,
-        )
+        doc = _create_mahnung_doc(pdf_buffer, kunde)
 
     styles = getSampleStyleSheet()
     styles.add(ParagraphStyle(name="BodySmall", parent=styles["Normal"], fontSize=9, leading=12))
@@ -586,7 +620,10 @@ ReNR:{rechnungs_nr}_{mahnung.mahnungsnr}.Mahnung
 
 @mahnungen_bp.get("/mahnungen/mail/<int:mahnung_id>")
 def mahnung_mail(mahnung_id):
-    pdf_path, kunde, rechnungs_nr, nachname, zahlungsziel_str, mahnungsnr = generate_mahnung_pdf(mahnung_id, save_to_disk=True)
+    try:
+        pdf_path, kunde, rechnungs_nr, nachname, zahlungsziel_str, mahnungsnr = generate_mahnung_pdf(mahnung_id, save_to_disk=True)
+    except ValueError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
 
     if kunde:
         recipient = str(kunde.email or "").strip()
@@ -602,7 +639,7 @@ def mahnung_mail(mahnung_id):
         elif geschlecht == "w":
             anrede = f"Hallo Frau {nachname},"
         else:
-            anrede = f"Hallo {kunde.vorname} {nachname},"
+            anrede = f"Guten Tag,"
 
         subject = f"Mahnung Rechnung {rechnungs_nr}"
         
@@ -613,6 +650,7 @@ def mahnung_mail(mahnung_id):
             body = f"{anrede}\n\n{email_text_var.wert}"
         else:
             body = anrede
+        body += _build_pdf_passwort_hinweis_text(kunde)
 
         if sys.platform.startswith("darwin"):
             opened = open_macos_mail_with_attachment(recipient, subject, body, pdf_path)
@@ -641,7 +679,10 @@ def mahnung_mail(mahnung_id):
 
 @mahnungen_bp.get("/mahnungen/pdf/<int:mahnung_id>")
 def mahnung_pdf(mahnung_id):
-    pdf_obj, _, _, _, _, _ = generate_mahnung_pdf(mahnung_id, save_to_disk=False)
+    try:
+        pdf_obj, _, _, _, _, _ = generate_mahnung_pdf(mahnung_id, save_to_disk=False)
+    except ValueError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
     return send_file(
         pdf_obj,
         mimetype="application/pdf",

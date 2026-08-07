@@ -474,13 +474,24 @@ async function ladeRechnungen() {
 
   // 🔹 pdf-Button
   document.querySelectorAll('.pdf-btn').forEach(button => {
-    button.addEventListener('click', (e) => {
+    button.addEventListener('click', async (e) => {
       e.stopPropagation();
       const id = button.dataset.id;
 
-        fetch(`/api/rechnungen/pdf/${id}`, { method: "GET" })
-        .catch(err => console.error(err));
-        window.open(`api/rechnungen/pdf/${id}`, "_blank");
+      try {
+        const response = await fetch(`/api/rechnungen/pdf/${id}`, { method: "GET" });
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          alert(data.error || "PDF konnte nicht erzeugt werden.");
+          return;
+        }
+      } catch (err) {
+        console.error(err);
+        alert("PDF konnte nicht erzeugt werden.");
+        return;
+      }
+
+      window.open(`api/rechnungen/pdf/${id}`, "_blank");
     });
     
   });
@@ -639,9 +650,21 @@ async function ladeMahnungen(rechnungId) {
 
         // PDF
         document.querySelectorAll(".pdf-mahnung-btn").forEach(btn => {
-            btn.addEventListener("click", (e) => {
+          btn.addEventListener("click", async (e) => {
                 e.stopPropagation();
                 const id = btn.dataset.id;
+            try {
+              const response = await fetch(`/api/mahnungen/pdf/${id}`, { method: "GET" });
+              if (!response.ok) {
+                const data = await response.json().catch(() => ({}));
+                alert(data.error || "PDF konnte nicht erzeugt werden.");
+                return;
+              }
+            } catch (err) {
+              console.error(err);
+              alert("PDF konnte nicht erzeugt werden.");
+              return;
+            }
                 window.open(`/api/mahnungen/pdf/${id}`, "_blank");
             });
         });

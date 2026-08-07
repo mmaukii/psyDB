@@ -48,9 +48,9 @@ const PDF_PASSWORT_CONFIG = {
         keepDummy: "Mit 'dummy' speichern?"
     },
     hints: {
-        fromSvnr: (value) => `erste 4 Ziffern der SVNR: ${value}`,
-        fromTelefon: (value) => `letzte 4 Stellen der Telefonnummer: ${value}`,
-        fromPlz: (value) => `PLZ: ${value}`,
+        fromSvnr: (value) => `ersten 4 Ziffern der SVNR`,
+        fromTelefon: (value) => `letzten 4 Stellen der Telefonnummer`,
+        fromPlz: (value) => `PLZ:`,
         fallback: (value) => `Passworthinweis automatisch gesetzt. Passwort: ${value}`,
         dummy: "dummy"
     }

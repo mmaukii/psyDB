@@ -12,6 +12,7 @@ from xml.sax.saxutils import escape
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.pdfencrypt import StandardEncryption
 from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas as pdf_canvas
@@ -102,6 +103,59 @@ def _format_date_de(value):
 def _ps_single_quote(value):
     """Escapes text for PowerShell single-quoted string literals."""
     return "'" + str(value).replace("'", "''") + "'"
+
+
+def _is_pdf_encryption_enabled():
+    var = Programmvariable.query.filter_by(name="pdf_ausgabe_verschluesseln").first()
+    if not var:
+        return False
+    return str(var.wert or "").strip().lower() in {"1", "true", "ja", "yes", "on"}
+
+
+def _create_rechnung_doc(pdf_target, kunde):
+    doc_kwargs = {
+        "pagesize": A4,
+        "leftMargin": 20 * mm,
+        "rightMargin": 20 * mm,
+        "topMargin": 12 * mm,
+        "bottomMargin": 34 * mm,
+    }
+
+    if _is_pdf_encryption_enabled() and kunde:
+        pdf_password = str(getattr(kunde, "pdf_passwort", "") or "").strip()
+        if pdf_password:
+            doc_kwargs["encrypt"] = StandardEncryption(
+                userPassword=pdf_password,
+                ownerPassword=pdf_password,
+                canPrint=1,
+                canModify=0,
+                canCopy=0,
+                canAnnotate=0,
+            )
+
+    return SimpleDocTemplate(pdf_target, **doc_kwargs)
+
+
+def _validate_encrypted_pdf_password_or_raise(kunde):
+    if not (_is_pdf_encryption_enabled() and kunde):
+        return
+
+    pdf_password = str(getattr(kunde, "pdf_passwort", "") or "").strip()
+    if pdf_password.lower() == "dummy":
+        raise ValueError(
+            "PDF-Ausgabe abgebrochen: Verschlüsselung ist aktiv, aber das PDF-Passwort ist 'dummy'. "
+            "Bitte beim Kunden ein echtes PDF-Passwort hinterlegen."
+        )
+
+
+def _build_pdf_passwort_hinweis_text(kunde):
+    if not (_is_pdf_encryption_enabled() and kunde):
+        return ""
+
+    hint = str(getattr(kunde, "pdf_passwort_hinweis", "") or "").strip()
+    if hint:
+        return f"\n\nHinweis zum PDF-Passwort: {hint}"
+    return "\n\nHinweis zum PDF-Passwort: Bitte den hinterlegten Hinweis verwenden."
 
 
 class NumberedCanvas(pdf_canvas.Canvas):
@@ -473,6 +527,7 @@ def generate_rechnung_pdf(rechnung_id, save_to_disk=False):
 
     kunde = Kunde.query.get_or_404(termine_json[0]["kunde_id"]) if termine_json else None
     standort = kunde.standort if kunde else None
+    _validate_encrypted_pdf_password_or_raise(kunde)
 
     # Gesamtbetrag
     gesamtbetrag = sum(s["betrag"] for s in termine_json)
@@ -510,26 +565,12 @@ def generate_rechnung_pdf(rechnung_id, save_to_disk=False):
             from flask import flash
             flash("Der Ablagepfad für Rechnungen muss absolut sein. PDF wird nicht gespeichert.", "warning")
             pdf_buffer = io.BytesIO()
-            doc = SimpleDocTemplate(
-                pdf_buffer,
-                pagesize=A4,
-                leftMargin=20 * mm,
-                rightMargin=20 * mm,
-                topMargin=12 * mm,
-                bottomMargin=34 * mm,
-            )
+            doc = _create_rechnung_doc(pdf_buffer, kunde)
         else:
             folder_path = pfad
             os.makedirs(folder_path, exist_ok=True)
             pdf_path = os.path.join(folder_path, pdf_filename)
-            doc = SimpleDocTemplate(
-                pdf_path,
-                pagesize=A4,
-                leftMargin=20 * mm,
-                rightMargin=20 * mm,
-                topMargin=12 * mm,
-                bottomMargin=34 * mm,
-            )
+            doc = _create_rechnung_doc(pdf_path, kunde)
         doc.title = f"Rnr{rechnungs_nr}"
         # ... story und rest wie gehabt ...
         # (story wird weiter unten befüllt)
@@ -540,14 +581,7 @@ def generate_rechnung_pdf(rechnung_id, save_to_disk=False):
     else:
         # Nur temporär im Speicher erzeugen
         pdf_buffer = io.BytesIO()
-        doc = SimpleDocTemplate(
-            pdf_buffer,
-            pagesize=A4,
-            leftMargin=20 * mm,
-            rightMargin=20 * mm,
-            topMargin=12 * mm,
-            bottomMargin=34 * mm,
-        )
+        doc = _create_rechnung_doc(pdf_buffer, kunde)
         doc.title = f"Rnr{rechnungs_nr}"
         # ... story und rest wie gehabt ...
         # (story wird weiter unten befüllt)
@@ -781,7 +815,10 @@ ReNR:{rechnungs_nr}
 # --- Endpoint: PDF anzeigen ---
 @rechnungen_bp.get("/rechnungen/pdf/<int:rechnung_id>")
 def rechnung_pdf(rechnung_id):
-    pdf_obj, _, _, _ = generate_rechnung_pdf(rechnung_id, save_to_disk=False)
+    try:
+        pdf_obj, _, _, _ = generate_rechnung_pdf(rechnung_id, save_to_disk=False)
+    except ValueError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
     # Immer nur aus dem Speicher ausliefern, nie aus Datei
     return send_file(
         pdf_obj,
@@ -793,7 +830,10 @@ def rechnung_pdf(rechnung_id):
 # --- Endpoint: PDF + Mail versenden ---
 @rechnungen_bp.get("/rechnungen/mail/<int:rechnung_id>")
 def rechnung_mail(rechnung_id):
-    pdf_obj, kunde, rechnungs_nr, nachname = generate_rechnung_pdf(rechnung_id, save_to_disk=True)
+    try:
+        pdf_obj, kunde, rechnungs_nr, nachname = generate_rechnung_pdf(rechnung_id, save_to_disk=True)
+    except ValueError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
     print(nachname)
 
     if kunde:
@@ -810,23 +850,29 @@ def rechnung_mail(rechnung_id):
         elif geschlecht == "w":
             anrede = f"Hallo Frau {nachname},"
         else:
-            anrede = f"Hallo {kunde.vorname} {nachname},"
+            anrede = f"Guten Tag,"
 
         subject = f"Rechnung {rechnungs_nr}"
         
-        # Text aus Programmvariable holen
+        # Text aus Programmvariablen holen und alte + neue Variante kombinieren
         from models import Programmvariable
-        # Mehrstufiger Fallback für Standardtext
         email_text_var = Programmvariable.query.filter_by(name='email_text_nach_anrede').first()
-        if email_text_var and email_text_var.wert:
-            mailtext = email_text_var.wert
+        alt_text_var = Programmvariable.query.filter_by(name='rechnung_text_email').first()
+
+        text_parts = []
+        email_text_new = str(email_text_var.wert or "").strip() if email_text_var else ""
+        email_text_old = str(alt_text_var.wert or "").strip() if alt_text_var else ""
+
+        if email_text_new:
+            text_parts.append(email_text_new)
+        if email_text_old and email_text_old != email_text_new:
+            text_parts.append(email_text_old)
+
+        if text_parts:
+            mailtext = "\n\n".join(text_parts)
         else:
-            alt_text_var = Programmvariable.query.filter_by(name='rechnung_text_email').first()
-            if alt_text_var and alt_text_var.wert:
-                mailtext = alt_text_var.wert
-            else:
-                mailtext = "anbei erhalten Sie Ihre aktuelle Rechnung als PDF."
-        body = f"{anrede}\n\n{mailtext}"
+            mailtext = "anbei erhalten Sie Ihre aktuelle Rechnung als PDF."
+        body = f"{anrede}\n\n{mailtext}{_build_pdf_passwort_hinweis_text(kunde)}"
 
         # Wenn Datei, wie gehabt, sonst temporär speichern und anhängen
         import tempfile
