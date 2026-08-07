@@ -894,17 +894,13 @@ def rechnung_mail(rechnung_id):
         email_text_var = Programmvariable.query.filter_by(name='email_text_nach_anrede').first()
         alt_text_var = Programmvariable.query.filter_by(name='rechnung_text_email').first()
 
-        text_parts = []
         email_text_new = str(email_text_var.wert or "").strip() if email_text_var else ""
         email_text_old = str(alt_text_var.wert or "").strip() if alt_text_var else ""
 
-        if email_text_new:
-            text_parts.append(email_text_new)
-        if email_text_old and email_text_old != email_text_new:
-            text_parts.append(email_text_old)
-
-        if text_parts:
-            mailtext = "\n\n".join(text_parts)
+        if email_text_old:
+            mailtext = email_text_old
+        elif email_text_new:
+            mailtext = email_text_new
         else:
             mailtext = "anbei erhalten Sie Ihre aktuelle Rechnung als PDF."
         body = f"{anrede}\n\n{mailtext}{_build_pdf_passwort_hinweis_text(kunde)}"
