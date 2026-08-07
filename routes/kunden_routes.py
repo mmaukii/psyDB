@@ -71,6 +71,8 @@ def get_all_kunden():
         "svnr": k.svnr,
         "krankenkasse": k.krankenkasse,
         "diagnose": k.diagnose,
+        "pdf_passwort": k.pdf_passwort,
+        "pdf_passwort_hinweis": k.pdf_passwort_hinweis,
         "dauer_min": k.dauer_min
     } for k in kunden])
 
@@ -102,6 +104,8 @@ def get_aktive_kunden():
         "svnr": k.svnr,
         "krankenkasse": k.krankenkasse,
         "diagnose": k.diagnose,
+        "pdf_passwort": k.pdf_passwort,
+        "pdf_passwort_hinweis": k.pdf_passwort_hinweis,
         "dauer_min": k.dauer_min
     } for k in kunden])
 
@@ -133,6 +137,8 @@ def get_inaktive_kunden():
         "svnr": k.svnr,
         "krankenkasse": k.krankenkasse,
         "diagnose": k.diagnose,
+        "pdf_passwort": k.pdf_passwort,
+        "pdf_passwort_hinweis": k.pdf_passwort_hinweis,
         "dauer_min": k.dauer_min
     } for k in kunden])
 
@@ -164,6 +170,8 @@ def get_kunde(id):
         "svnr": k.svnr,
         "krankenkasse": k.krankenkasse,
         "diagnose": k.diagnose,
+        "pdf_passwort": k.pdf_passwort,
+        "pdf_passwort_hinweis": k.pdf_passwort_hinweis,
         "dauer_min": k.dauer_min
     })
 
@@ -210,6 +218,8 @@ def add_kunde():
         svnr=data.get("svnr"),
         krankenkasse=data.get("krankenkasse"),
         diagnose=data.get("diagnose"),
+        pdf_passwort=data.get("pdf_passwort"),
+        pdf_passwort_hinweis=data.get("pdf_passwort_hinweis"),
         timestamp = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         dauer_min=_to_int_or_none(data.get("dauer_min"))
     )
@@ -238,7 +248,7 @@ def update_kunde(id):
         "stundensatz","kuerzel","geschlecht","gebdatum","ust",
         "rechnungTextObenVorgabe","rechnungTextUntenVorgabe",
         "doku","standort_id","druckvorlage_id","therapieform","aktiv",
-        "svnr","krankenkasse","diagnose","dauer_min"
+        "svnr","krankenkasse","diagnose","pdf_passwort","pdf_passwort_hinweis","dauer_min"
     ]:
         if field in data:
             if field == "stundensatz":

@@ -42,5 +42,7 @@ class Kunde(db.Model):
     svnr = db.Column(EncryptedString)
     krankenkasse = db.Column(EncryptedString)
     diagnose = db.Column(EncryptedString)
+    pdf_passwort = db.Column(EncryptedString)
+    pdf_passwort_hinweis = db.Column(EncryptedString)
 
     
