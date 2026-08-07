@@ -848,10 +848,6 @@ def pull_termine_from_caldav(delete_action="abgesagt", missing_event_actions=Non
     gruppen_by_kuerzel = {g.gruppenkuerzel: g for g in gruppen}
     gruppen_by_kuerzel_low = {g.gruppenkuerzel.lower(): g for g in gruppen}
 
-    einzel_var = Programmvariable.query.filter_by(name='einzel_zeit').first()
-    paar_var = Programmvariable.query.filter_by(name='paar_zeit').first()
-  
-
     # Online-UIDs sammeln (robust gegen fehlerhafte Events)
     online_uids = set()
     for ev in events:

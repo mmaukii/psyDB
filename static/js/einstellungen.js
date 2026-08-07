@@ -321,7 +321,6 @@ function loadProgrammvariablen() {
         .then(data => {
             const tbody = document.querySelector("#programmvariablenTable tbody");
             tbody.innerHTML = "";
-            const pdfToggle = document.getElementById("pdfAusgabeVerschluesselnToggle");
             // Logo-File laden und anzeigen
             const logoFile = data.find(v => v.name === "logo_file");
             if (logoFile && logoFile.wert) {
@@ -350,19 +349,17 @@ function loadProgrammvariablen() {
                 "webdav_user"
             ];
 
-            const pdfAusgabeVar = data.find(v => v.name === "pdf_ausgabe_verschluesseln");
-            if (pdfToggle) {
-                pdfToggle.checked = !!(pdfAusgabeVar && String(pdfAusgabeVar.wert) === "1");
-                if (pdfAusgabeVar) {
-                    pdfToggle.dataset.id = String(pdfAusgabeVar.id);
-                } else {
-                    delete pdfToggle.dataset.id;
-                }
+            // PDF-Verschlüsselung wird wieder als normale Programmvariable in der Haupttabelle dargestellt.
+
+            function getSortGroup(value) {
+                const numericValue = parseInt(value, 10);
+                if (Number.isNaN(numericValue)) return null;
+                return Math.floor(Math.abs(numericValue) / 100);
             }
 
+            const renderedRows = [];
             data.forEach(v => {
                 if (v.name === "logo_file") return;
-                if (v.name === "pdf_ausgabe_verschluesseln") return;
                 if (standardtextVars.includes(v.name)) {
                     standardtexte.push(v);
                     return;
@@ -370,6 +367,7 @@ function loadProgrammvariablen() {
                 // Felder nur anzeigen, wenn kalenderSyncActive oder sie nicht zu den Kalenderfeldern gehören
                 if (kalenderFelder.includes(v.name) && !kalenderSyncActive) return;
                 const tr = document.createElement("tr");
+                tr.dataset.sortGroup = getSortGroup(v.sort);
                 let tdContent = "";
                 if (v.checkbox === true || v.checkbox === 1 || v.checkbox === "1") {
                     const checked = v.wert == "1" ? "checked" : "";
@@ -382,7 +380,59 @@ function loadProgrammvariablen() {
                     ${tdContent}
                 `;
                 tbody.appendChild(tr);
+                renderedRows.push(tr);
             });
+
+            let activeGroup = null;
+            let groupRows = [];
+
+            function styleGroupRows(rows) {
+                if (!rows.length) return;
+                rows.forEach(row => {
+                    const cells = row.querySelectorAll("td");
+                    cells.forEach((cell, cellIndex) => {
+                        cell.style.borderTop = "none";
+                        cell.style.borderBottom = "1px solid #cfcfcf";
+                        cell.style.borderLeft = "none";
+                        cell.style.borderRight = "none";
+                        if (cellIndex === 0) {
+                            cell.style.borderLeft = "3px solid #000";
+                        }
+                        if (cellIndex === cells.length - 1) {
+                            cell.style.borderRight = "3px solid #000";
+                        }
+                    });
+                });
+
+                const firstCells = rows[0].querySelectorAll("td");
+                firstCells.forEach(cell => {
+                    cell.style.borderTop = "3px solid #000";
+                });
+
+                const lastCells = rows[rows.length - 1].querySelectorAll("td");
+                lastCells.forEach(cell => {
+                    cell.style.borderBottom = "3px solid #000";
+                });
+
+                rows.forEach((row, rowIndex) => {
+                    if (rowIndex === rows.length - 1) return;
+                    row.querySelectorAll("td").forEach(cell => {
+                        cell.style.borderBottom = "1px solid #cfcfcf";
+                    });
+                });
+            }
+
+            renderedRows.forEach(row => {
+                const rowGroup = row.dataset.sortGroup;
+                if (rowGroup !== activeGroup) {
+                    styleGroupRows(groupRows);
+                    activeGroup = rowGroup;
+                    groupRows = [];
+                }
+                groupRows.push(row);
+            });
+
+            styleGroupRows(groupRows);
             // Standardtexte in eigene Tabelle rendern
             const stdTbody = document.querySelector("#standardtexteTable tbody");
             stdTbody.innerHTML = "";
@@ -482,21 +532,12 @@ document.getElementById("saveProgrammvariablenBtn").addEventListener("click", ()
 document.getElementById("saveStandardtexteBtn").addEventListener("click", () => {
     const stdTbody = document.querySelector("#standardtexteTable tbody");
     const updates = [];
-    const pdfToggle = document.getElementById("pdfAusgabeVerschluesselnToggle");
-
     stdTbody.querySelectorAll("tr").forEach(tr => {
         const textarea = tr.querySelector('textarea[data-field="wert"]');
         const id = textarea.dataset.id;
         const wert = textarea.value;
         updates.push({ id: parseInt(id), wert: wert });
     });
-
-    if (pdfToggle && pdfToggle.dataset.id) {
-        updates.push({
-            id: parseInt(pdfToggle.dataset.id),
-            wert: pdfToggle.checked ? "1" : "0"
-        });
-    }
 
     Promise.all(updates.map(update =>
         fetch(`/api/programmvariablen/${update.id}`, {
