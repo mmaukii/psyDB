@@ -39,6 +39,160 @@ const kuerzelInput = document.getElementById("kuerzel");
 let kuerzelInvalid = false;
 let kuerzelInvalidValue = "";
 
+const PDF_PASSWORT_CONFIG = {
+    dummyValue: "dummy",
+    messages: {
+        empty: "PDF Passwort und PDF Passwort Hinweis duerfen nicht leer sein.",
+        dummyDetected: "PDF Passwort oder Hinweis steht auf 'dummy'.",
+        chooseAutoFill: "Soll der erste Vorschlag automatisch uebernommen werden?",
+        keepDummy: "Mit 'dummy' speichern?"
+    },
+    hints: {
+        fromSvnr: (value) => `erste 4 Ziffern der SVNR: ${value}`,
+        fromTelefon: (value) => `letzte 4 Stellen der Telefonnummer: ${value}`,
+        fromPlz: (value) => `PLZ: ${value}`,
+        fallback: (value) => `Passworthinweis automatisch gesetzt. Passwort: ${value}`,
+        dummy: "dummy"
+    }
+};
+
+function _trimmedValue(value) {
+    return String(value || "").trim();
+}
+
+function _digitsOnly(value) {
+    return String(value || "").replace(/\D/g, "");
+}
+
+function _getPdfFieldRefs(formElement) {
+    return {
+        passInput: formElement.querySelector('[name="pdf_passwort"]'),
+        hintInput: formElement.querySelector('[name="pdf_passwort_hinweis"]')
+    };
+}
+
+function _setPdfValues(formElement, password, hintText) {
+    const { passInput, hintInput } = _getPdfFieldRefs(formElement);
+    if (passInput) passInput.value = _trimmedValue(password);
+    if (hintInput) hintInput.value = _trimmedValue(hintText);
+}
+
+function _getPdfSuggestions(formElement) {
+    const candidates = [];
+    const svnr = _digitsOnly(formElement.querySelector('[name="svnr"]')?.value);
+    const tel = _digitsOnly(formElement.querySelector('[name="tel"]')?.value);
+    const plz = _digitsOnly(formElement.querySelector('[name="plz"]')?.value);
+
+    if (svnr.length >= 4) {
+        candidates.push({
+            source: "svnr",
+            value: svnr.slice(0, 4),
+            hint: PDF_PASSWORT_CONFIG.hints.fromSvnr(svnr.slice(0, 4))
+        });
+    }
+    if (tel.length >= 4) {
+        candidates.push({
+            source: "telefon",
+            value: tel.slice(-4),
+            hint: PDF_PASSWORT_CONFIG.hints.fromTelefon(tel.slice(-4))
+        });
+    }
+    if (plz.length >= 4) {
+        candidates.push({
+            source: "plz",
+            value: plz.slice(0, 4),
+            hint: PDF_PASSWORT_CONFIG.hints.fromPlz(plz.slice(0, 4))
+        });
+    }
+
+    const seen = new Set();
+    return candidates.filter(c => {
+        const key = `${c.source}:${c.value}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+    });
+}
+
+function _autoFillPdfBySvnrIfBothEmpty(formElement) {
+    const { passInput, hintInput } = _getPdfFieldRefs(formElement);
+    if (!passInput || !hintInput) return false;
+
+    const currentPass = _trimmedValue(passInput.value);
+    const currentHint = _trimmedValue(hintInput.value);
+    if (currentPass || currentHint) return false;
+
+    const svnr = _digitsOnly(formElement.querySelector('[name="svnr"]')?.value);
+    if (svnr.length < 4) return false;
+
+    const pwd = svnr.slice(0, 4);
+    _setPdfValues(formElement, pwd, PDF_PASSWORT_CONFIG.hints.fromSvnr(pwd));
+    return true;
+}
+
+function ensurePdfPasswortFields(formElement) {
+    const { passInput, hintInput } = _getPdfFieldRefs(formElement);
+    if (!passInput || !hintInput) return true;
+
+    _autoFillPdfBySvnrIfBothEmpty(formElement);
+
+    let password = _trimmedValue(passInput.value);
+    let hintText = _trimmedValue(hintInput.value);
+    const initialSuggestions = _getPdfSuggestions(formElement);
+
+    if (password && !hintText) {
+        hintText = PDF_PASSWORT_CONFIG.hints.fallback(password);
+        _setPdfValues(formElement, password, hintText);
+    }
+
+    if (!password && hintText) {
+        if (initialSuggestions.length > 0) {
+            _setPdfValues(formElement, initialSuggestions[0].value, initialSuggestions[0].hint);
+        } else {
+            _setPdfValues(formElement, PDF_PASSWORT_CONFIG.dummyValue, hintText);
+        }
+        password = _trimmedValue(passInput.value);
+        hintText = _trimmedValue(hintInput.value);
+    }
+
+    if (!password && !hintText) {
+        _setPdfValues(formElement, PDF_PASSWORT_CONFIG.dummyValue, PDF_PASSWORT_CONFIG.dummyValue);
+        password = PDF_PASSWORT_CONFIG.dummyValue;
+        hintText = PDF_PASSWORT_CONFIG.dummyValue;
+        showToast("PDF Passwort/Hinweis wurden auf 'dummy' gesetzt (keine Quelle vorhanden).", null, "warn");
+    }
+
+    const isDummy = (value) => _trimmedValue(value).toLowerCase() === PDF_PASSWORT_CONFIG.dummyValue;
+    const hasEmpty = !password || !hintText;
+    const hasDummy = isDummy(password) || isDummy(hintText);
+
+    if (!hasEmpty && !hasDummy) {
+        return true;
+    }
+
+    const suggestions = _getPdfSuggestions(formElement);
+    let msg = hasEmpty ? PDF_PASSWORT_CONFIG.messages.empty : PDF_PASSWORT_CONFIG.messages.dummyDetected;
+
+    if (suggestions.length > 0) {
+        msg += "\n\nVorschlaege fuer automatisches Ausfuellen:";
+        msg += `\n- SVNR (erste 4) / Telefonnummer (letzte 4) / PLZ`;
+        msg += `\n- Erster Vorschlag jetzt: ${suggestions[0].value}`;
+        msg += `\n\n${PDF_PASSWORT_CONFIG.messages.chooseAutoFill}`;
+
+        if (confirm(msg)) {
+            _setPdfValues(formElement, suggestions[0].value, suggestions[0].hint);
+            return true;
+        }
+    }
+
+    if (hasEmpty) {
+        showToast("Speichern abgebrochen: PDF Passwort und Hinweis bitte ausfuellen.", null, "warn");
+        return false;
+    }
+
+    return confirm(`${msg}\n\n${PDF_PASSWORT_CONFIG.messages.keepDummy}`);
+}
+
 if (mailKundeBtn) {
     mailKundeBtn.addEventListener("click", () => {
         const email = (form.email.value || "").trim();
@@ -201,6 +355,8 @@ kundentabelle.addEventListener("click", async (e) => {
     form.svnr.value = row.dataset.svnr || "";
     form.krankenkasse.value = row.dataset.krankenkasse || "";
     form.diagnose.value = row.dataset.diagnose || "";
+    form.pdf_passwort.value = row.dataset.pdf_passwort || "";
+    form.pdf_passwort_hinweis.value = row.dataset.pdf_passwort_hinweis || "";
     
     
     // Termine laden
@@ -900,7 +1056,20 @@ if (saveBtn) {
                 kundenForm.reportValidity();
                 return;
             }
+            if (!ensurePdfPasswortFields(kundenForm)) {
+                return;
+            }
             kundenForm.requestSubmit();
+        }
+    });
+}
+
+const svnrInput = document.getElementById("svnr");
+if (svnrInput && kundenForm) {
+    svnrInput.addEventListener("blur", () => {
+        const changed = _autoFillPdfBySvnrIfBothEmpty(kundenForm);
+        if (changed) {
+            showToast("PDF Passwort aus SVNR automatisch gesetzt.");
         }
     });
 }
@@ -908,12 +1077,18 @@ if (saveBtn) {
 kundenForm.addEventListener("submit", async (e) => {
     e.preventDefault(); // Page reload verhindern
 
+    if (!ensurePdfPasswortFields(kundenForm)) {
+        return;
+    }
+
     const formData = new FormData(kundenForm);
     const jsonData = Object.fromEntries(formData.entries());
     // Zusätzliche Felder explizit übernehmen (falls nicht automatisch enthalten)
     jsonData.svnr = kundenForm.querySelector('[name="svnr"]').value || "";
     jsonData.krankenkasse = kundenForm.querySelector('[name="krankenkasse"]').value || "";
     jsonData.diagnose = kundenForm.querySelector('[name="diagnose"]').value || "";
+    jsonData.pdf_passwort = _trimmedValue(kundenForm.querySelector('[name="pdf_passwort"]')?.value);
+    jsonData.pdf_passwort_hinweis = _trimmedValue(kundenForm.querySelector('[name="pdf_passwort_hinweis"]')?.value);
 
     // Checkbox-Felder prüfen
     jsonData.aktiv = kundenForm.querySelector('[name="aktiv"]').checked ? "1" : "0";
@@ -1060,6 +1235,8 @@ async function reloadKundenTabelle() {
             data-druckvorlage_id="${k.druckvorlage_id || ''}"
             data-svnr="${k.svnr || ''}"
             data-krankenkasse="${k.krankenkasse || ''}"
+            data-pdf_passwort="${k.pdf_passwort || ''}"
+            data-pdf_passwort_hinweis="${k.pdf_passwort_hinweis || ''}"
             data-diagnose="${k.diagnose || ''}" >  
             <td>${k.kuerzel}</td>
         </tr>

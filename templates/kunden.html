@@ -38,6 +38,8 @@
 						data-doku="{{ k['doku'] }}"
 						data-rechnungTextObenVorgabe="{{ k['rechnungTextObenVorgabe'] }}"
 						data-rechnungTextUntenVorgabe="{{ k['rechnungTextUntenVorgabe'] }}"
+						data-pdf_passwort="{{ k['pdf_passwort'] }}"
+						data-pdf_passwort_hinweis="{{ k['pdf_passwort_hinweis'] }}"
 						data-aktiv="{{ k['aktiv'] }}"
 					>
 						<td>{{ k['kuerzel'] }}</td>
@@ -190,6 +192,14 @@
 				<div class="field" style="grid-column: span 1;">
 					<label for="diagnose">Diagnose:</label>
 					<input type="text" name="diagnose" id="diagnose">
+				</div>
+				<div class="field" style="grid-column: span 2;">
+					<label for="pdf_passwort">PDF Passwort:</label>
+					<input type="text" name="pdf_passwort" id="pdf_passwort">
+				</div>
+				<div class="field" style="grid-column: span 3;">
+					<label for="pdf_passwort_hinweis">PDF Passwort Hinweis:</label>
+					<input type="text" name="pdf_passwort_hinweis" id="pdf_passwort_hinweis">
 				</div>
 				<div class="field" style="display: inline-flex; align-items: center; gap: 6px;">
 					<input type="checkbox" name="ust" id="ust" value="1" style="margin: 0; width: auto;">
