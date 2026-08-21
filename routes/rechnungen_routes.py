@@ -894,8 +894,8 @@ def rechnung_mail(rechnung_id):
         email_text_var = Programmvariable.query.filter_by(name='email_text_nach_anrede').first()
         alt_text_var = Programmvariable.query.filter_by(name='rechnung_text_email').first()
 
-        email_text_new = str(email_text_var.wert or "").strip() if email_text_var else ""
-        email_text_old = str(alt_text_var.wert or "").strip() if alt_text_var else ""
+        email_text_new = str(email_text_var.wert or "") if email_text_var else ""
+        email_text_old = str(alt_text_var.wert or "") if alt_text_var else ""
 
         if email_text_old:
             mailtext = email_text_old
@@ -903,7 +903,18 @@ def rechnung_mail(rechnung_id):
             mailtext = email_text_new
         else:
             mailtext = "anbei erhalten Sie Ihre aktuelle Rechnung als PDF."
-        body = f"{anrede}\n\n{mailtext}{_build_pdf_passwort_hinweis_text(kunde)}"
+
+        # Thunderbird hält Absätze nur dann sichtbar, wenn die Zeilenumbrüche als echte
+        # CRLF-Absatztrenner übergeben werden. Leere Zeilen am Ende dürfen nicht
+        # durch harte String-Operationen entfernt werden.
+        normalized_mailtext = str(mailtext).replace("\r\n", "\n").replace("\r", "\n")
+        normalized_mailtext = normalized_mailtext.replace("\n", "\r\n")
+        pdf_hint = _build_pdf_passwort_hinweis_text(kunde)
+        if pdf_hint and not pdf_hint.startswith("\r\n"):
+            pdf_hint = f"\r\n{pdf_hint}"
+
+        body = f"{anrede}\r\n\r\n{normalized_mailtext}{pdf_hint}\n\u200b\n"
+
 
         # Wenn Datei, wie gehabt, sonst temporär speichern und anhängen
         import tempfile
@@ -929,11 +940,14 @@ def rechnung_mail(rechnung_id):
                 mailto = f"mailto:{quote(recipient)}?subject={quote(subject)}&body={quote(body)}"
                 subprocess.Popen(["cmd", "/c", "start", "", mailto])
         else:
-            # Linux: xdg-email
+            # Linux: xdg-email. Thunderbird zeigt Absätze am zuverlässigsten an, wenn der
+            # Body mit echten CRLF-Zeilenumbrüchen übergeben wird und keine Leerzeilen
+            # vor dem abschließenden Satz verloren gehen.
+            body_for_client = body.replace("\r\n", "\n").replace("\n", "\r\n")
             cmd = [
                 "xdg-email",
                 "--subject", subject,
-                "--body", body,
+                "--body", body_for_client,
                 "--attach", pdf_path,
                 recipient
             ]
