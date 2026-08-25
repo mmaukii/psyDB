@@ -637,6 +637,7 @@ def generate_rechnung_pdf(rechnung_id, save_to_disk=False, anonymize=False, outp
     if os.path.exists(qr_path):
         os.remove(qr_path)
 
+    qr_referenz = f"Rnr {rechnungs_nr}"
     data = f"""BCD
 001
 1
@@ -645,7 +646,9 @@ SCT
 {standort.kontoName}
 {standort.iban}
 EUR{gesamtbetrag}
-ReNR:{rechnungs_nr}
+
+
+{qr_referenz}
 """
     img = qrcode.make(data)
     img.save(qr_path)

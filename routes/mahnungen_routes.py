@@ -423,6 +423,7 @@ def generate_mahnung_pdf(mahnung_id, save_to_disk=False, anonymize=False, output
         os.remove(qr_absolute_path)
     
     # QR-Daten vorbereiten (vor QR-Code-Erstellung)
+    qr_referenz = f"Rnr {rechnungs_nr}_{mahnung.mahnungsnr}.Mahnung"
     qr_data = f"""BCD
 001
 1
@@ -431,7 +432,9 @@ SCT
 {standort.kontoName}
 {standort.iban}
 EUR{gesamtbetragMahnung}
-ReNR:{rechnungs_nr}_{mahnung.mahnungsnr}.Mahnung
+
+
+{qr_referenz}
 """
     
     # QR-Code erstellen
