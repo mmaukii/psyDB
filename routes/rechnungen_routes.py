@@ -36,6 +36,16 @@ def get_zahlungsziel_tage():
     return int(zahlungsziel_var.wert) if zahlungsziel_var else 14
 
 
+def get_standard_rechnungstexte():
+    """Liefert die globalen Standard-Rechnungstexte aus den Einstellungen."""
+    oben_var = Programmvariable.query.filter_by(name='rechnung_text_oben').first()
+    unten_var = Programmvariable.query.filter_by(name='rechnung_text_unten').first()
+    return {
+        "oben": (oben_var.wert if oben_var and oben_var.wert is not None else "") or "",
+        "unten": (unten_var.wert if unten_var and unten_var.wert is not None else "") or "",
+    }
+
+
 def is_rechnungsjahr_vorne():
     """True, wenn die Jahreszahl in der Rechnungsnummer vorne stehen soll."""
     jahr_vorne_var = Programmvariable.query.filter_by(name='rechnungsnummer_jahr_vorne').first()
@@ -1011,6 +1021,8 @@ def create_rechnungen_aus_termine():
         erstellte_rechnungen = []
 
         # 3️⃣ Für jeden Kunden eine Rechnung
+        standard_rechnungstexte = get_standard_rechnungstexte()
+
         for kunde_id, kunden_termine in termine_pro_kunde.items():
             gesamtbetrag = sum(s.betrag or 0 for s in kunden_termine)
 
@@ -1026,6 +1038,9 @@ def create_rechnungen_aus_termine():
                     "error": f"Kunde {kunde.nachname} ({kunde_id}) hat keine gültige Druckvorlage (1,2,3) hinterlegt. Bitte zuerst eine Druckvorlage auswählen."
                 }), 400
 
+            rechnung_text_oben = (kunde.rechnungTextObenVorgabe or "").strip() or standard_rechnungstexte["oben"]
+            rechnung_text_unten = (kunde.rechnungTextUntenVorgabe or "").strip() or standard_rechnungstexte["unten"]
+
             # --- Rechnungsnummer generieren ---
             rechnungsnr = generate_rechnungsnummer()
 
@@ -1037,8 +1052,8 @@ def create_rechnungen_aus_termine():
                 betrag=gesamtbetrag,
                 bezahlt=0,
                 rechnungsnr=rechnungsnr,
-                rechnungTextOben=kunde.rechnungTextObenVorgabe,
-                rechnungTextUnten=kunde.rechnungTextUntenVorgabe,
+                rechnungTextOben=rechnung_text_oben,
+                rechnungTextUnten=rechnung_text_unten,
                 zahlungsziel_tage=zahlungsziel_tage,
                 timestamp = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
             )
