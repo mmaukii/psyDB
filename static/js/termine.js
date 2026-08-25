@@ -151,13 +151,14 @@ async function ladeTermine() {
             `;
         }
 
-        // Vergangene Termine: Nur Checkbox-Spalte hervorheben (Datum < heute)
+        // Heute und bereits vergangene Termine: Checkbox-Spalte hervorheben
         let checkboxTdStyle = "";
         try {
             const today = new Date();
-            today.setHours(0,0,0,0);
-            const terminDate = new Date(st.datum);
-            if (terminDate < today) {
+            const todayDate = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+            const [y, m, d] = (st.datum || "").split("-").map(Number);
+            const terminDate = new Date(y || 0, (m || 1) - 1, d || 1);
+            if (terminDate <= todayDate) {
                 checkboxTdStyle = "background-color: #fff8c6;"; // sanftes Gelb
             }
         } catch (e) {}
@@ -514,9 +515,9 @@ document.getElementById('getSelectedButton').addEventListener('click', () => {
     });
     console.log("Ausgewählte Termine-IDs:", selectedIds);
 
-    // Termine in der Zukunft herausfiltern
+    // Termine in der Zukunft herausfiltern; heute und vergangene Tage bleiben gültig
     const today = new Date();
-    today.setHours(0,0,0,0);
+    const todayDate = new Date(today.getFullYear(), today.getMonth(), today.getDate());
     let zukunftIds = [];
     let gueltigeIds = [];
     selectedIds.forEach(id => {
@@ -525,9 +526,10 @@ document.getElementById('getSelectedButton').addEventListener('click', () => {
         // Datum aus der Tabelle holen (2. Spalte, th)
         const datumText = row.cells[1].textContent.trim();
         // Format DD.MM.YYYY
-        const [d,m,y] = datumText.split(".");
-        const terminDate = new Date(`${y}-${m.padStart(2,"0")}-${d.padStart(2,"0")}`);
-        if (terminDate > today) {
+        const [d, m, y] = datumText.split(".").map(part => part.trim());
+        if (!y || !m || !d) return;
+        const terminDate = new Date(Number(y), Number(m) - 1, Number(d));
+        if (terminDate > todayDate) {
             zukunftIds.push(id);
         } else {
             gueltigeIds.push(id);
