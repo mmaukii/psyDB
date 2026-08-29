@@ -234,6 +234,47 @@ def get_mahnung_config():
     return zahlungsziel_tage_rechnung, zahlungsziel_tage_mahnung, mahnspesen, verzugszinsen_proz
 
 
+LEGACY_MAHNUNGSTEXTE = {
+    1: {
+        "oben": "Sehr geehrte Damen und Herren,\nwir erinnern Sie höflich an die offene Forderung aus unserer Rechnung.",
+        "unten": "Bitte überweisen Sie den fälligen Betrag zeitnah. Vielen Dank für Ihre Zusammenarbeit.",
+    },
+    2: {
+        "oben": "Sehr geehrte Damen und Herren,\nwir möchten Sie noch einmal freundlich auf die offene Forderung hinweisen.",
+        "unten": "Bitte begleichen Sie die offene Summe unverzüglich, damit weitere Schritte vermieden werden.",
+    },
+}
+
+
+def _normalize_text(value):
+    if value is None:
+        return ""
+    return str(value).strip()
+
+
+def _is_legacy_mahnungstext(text, mahnungsnr):
+    legacy = LEGACY_MAHNUNGSTEXTE.get(int(mahnungsnr or 1), LEGACY_MAHNUNGSTEXTE[1])
+    return _normalize_text(text) == _normalize_text(legacy.get("oben", "")) or _normalize_text(text) == _normalize_text(legacy.get("unten", ""))
+
+
+def get_standard_mahnungstexte(mahnungsnr):
+    mahnung_key = "mahnung1_text" if int(mahnungsnr or 1) == 1 else "mahnung2_text"
+    oben_var = Programmvariable.query.filter_by(name=f"{mahnung_key}_oben").first()
+    unten_var = Programmvariable.query.filter_by(name=f"{mahnung_key}_unten").first()
+    return {
+        "oben": _normalize_text(oben_var.wert if oben_var and oben_var.wert is not None else "") or "",
+        "unten": _normalize_text(unten_var.wert if unten_var and unten_var.wert is not None else "") or "",
+    }
+
+
+def resolve_mahnungstexte(mahnungsnr, kunde=None):
+    """Priorität: globale Einstellungen > Legacy-Mahnungsstandardtext."""
+    standard = get_standard_mahnungstexte(mahnungsnr)
+    legacy = LEGACY_MAHNUNGSTEXTE.get(int(mahnungsnr or 1), LEGACY_MAHNUNGSTEXTE[1])
+    oben = standard.get("oben") or legacy.get("oben", "")
+    unten = standard.get("unten") or legacy.get("unten", "")
+    return {"oben": oben, "unten": unten}
+
 
 mahnungen_bp = Blueprint("mahnungen", __name__)
 
@@ -557,10 +598,15 @@ EUR{gesamtbetragMahnung}
     story.append(Paragraph(f"{escape(str(mahnung.mahnungsnr))}. Mahnung zu Rechnung {escape(str(rechnungs_nr))}", styles["Heading"]))
     story.append(Spacer(1, 2.5 * mm))
 
+    mahnungstexte = resolve_mahnungstexte(mahnung.mahnungsnr, kunde)
+
     story.append(Paragraph("Guten Tag!", styles["Body"]))
     story.append(Spacer(1, 4 * mm))
-    story.append(Paragraph(
-        f"Leider konnte ich bis heute keinen Zahlungseingang zur oben genannten Rechnung ueber {_format_currency(gesamtbetrag)} € feststellen. Ich ersuche Sie daher, den offenen Betrag zuzueglich gesetzlicher Verzugszinsen und einer pauschalen Mahngebuehr bis spaetestens <b>{escape(zahlungsziel_str)}</b> zu begleichen. Nachfolgend die aktuelle Forderungsaufstellung:", styles["Body"]))
+    if mahnungstexte["oben"]:
+        _append_multiline_paragraphs(story, mahnungstexte["oben"], styles["Body"])
+    else:
+        story.append(Paragraph(
+            f"Leider konnte ich bis heute keinen Zahlungseingang zur oben genannten Rechnung ueber {_format_currency(gesamtbetrag)} € feststellen. Ich ersuche Sie daher, den offenen Betrag zuzueglich gesetzlicher Verzugszinsen und einer pauschalen Mahngebuehr bis spaetestens <b>{escape(zahlungsziel_str)}</b> zu begleichen. Nachfolgend die aktuelle Forderungsaufstellung:", styles["Body"]))
     story.append(Spacer(1, 3 * mm))
 
     table_data = [
@@ -584,7 +630,9 @@ EUR{gesamtbetragMahnung}
     story.append(positions_table)
     story.append(Spacer(1, 6 * mm))
 
-    if int(mahnung.mahnungsnr or 1) == 1:
+    if mahnungstexte["unten"]:
+        _append_multiline_paragraphs(story, mahnungstexte["unten"], styles["Body"])
+    elif int(mahnung.mahnungsnr or 1) == 1:
         story.append(Paragraph("Bitte begleichen Sie den offenen Betrag zeitnah.", styles["Body"]))
     else:
         story.append(Paragraph(

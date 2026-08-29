@@ -21,14 +21,14 @@ from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Tabl
 # Hilfsfunktion: Druckvorlagen-Mapping (1=Therapie, 2=Therapie-KKasse, 3=Unternehmerisch)
 def get_druckvorlage_info(druckvorlage_id):
     mapping = {
-        1: {"name": "Therapie", "kuerzel": "therapie"},
+        1: {"name": "Therapie", "kuerzel": "th"},
         2: {"name": "Therapie-KKasse", "kuerzel": "kk"},
-        3: {"name": "Unternehmerisch", "kuerzel": "sup"},
+        3: {"name": "Unternehmerisch", "kuerzel": "ust"},
     }
     try:
-        return mapping.get(int(druckvorlage_id), {"name": "Therapie", "kuerzel": "therapie"})
+        return mapping.get(int(druckvorlage_id), {"name": "Therapie", "kuerzel": "th"})
     except Exception:
-        return {"name": "Therapie", "kuerzel": "therapie"}
+        return {"name": "Therapie", "kuerzel": "th"}
 
 def get_zahlungsziel_tage():
     """Holt Zahlungsziel-Tage aus Programmvariablen"""
@@ -36,14 +36,53 @@ def get_zahlungsziel_tage():
     return int(zahlungsziel_var.wert) if zahlungsziel_var else 14
 
 
+LEGACY_STANDARD_RECHNUNGSTEXTE = {
+    "oben": "Sehr geehrte Damen und Herren,\nanbei erhalten Sie Ihre aktuelle Rechnung.",
+    "unten": "Vielen Dank für Ihr Vertrauen.\nBitte überweisen Sie den Betrag innerhalb der angegebenen Frist.",
+}
+
+
+def _normalize_text(value):
+    if value is None:
+        return ""
+    return str(value).strip()
+
+
+def _is_legacy_standard_rechnungstext(text, text_typ):
+    return _normalize_text(text) == _normalize_text(LEGACY_STANDARD_RECHNUNGSTEXTE.get(text_typ, ""))
+
+
 def get_standard_rechnungstexte():
     """Liefert die globalen Standard-Rechnungstexte aus den Einstellungen."""
     oben_var = Programmvariable.query.filter_by(name='rechnung_text_oben').first()
     unten_var = Programmvariable.query.filter_by(name='rechnung_text_unten').first()
     return {
-        "oben": (oben_var.wert if oben_var and oben_var.wert is not None else "") or "",
-        "unten": (unten_var.wert if unten_var and unten_var.wert is not None else "") or "",
+        "oben": _normalize_text(oben_var.wert if oben_var and oben_var.wert is not None else "") or "",
+        "unten": _normalize_text(unten_var.wert if unten_var and unten_var.wert is not None else "") or "",
     }
+
+
+def resolve_rechnungstexte(kunde=None):
+    """Priorität: Kunde > globale Einstellungen > alter Standardtext."""
+    standard = get_standard_rechnungstexte()
+    oben = _normalize_text(standard.get("oben")) or _normalize_text(LEGACY_STANDARD_RECHNUNGSTEXTE.get("oben", ""))
+    unten = _normalize_text(standard.get("unten")) or _normalize_text(LEGACY_STANDARD_RECHNUNGSTEXTE.get("unten", ""))
+
+    if kunde:
+        kunde_oben = _normalize_text(getattr(kunde, "rechnungTextObenVorgabe", ""))
+        kunde_unten = _normalize_text(getattr(kunde, "rechnungTextUntenVorgabe", ""))
+
+        if kunde_oben and not _is_legacy_standard_rechnungstext(kunde_oben, "oben"):
+            oben = kunde_oben
+        elif not kunde_oben:
+            oben = standard.get("oben", oben) or oben
+
+        if kunde_unten and not _is_legacy_standard_rechnungstext(kunde_unten, "unten"):
+            unten = kunde_unten
+        elif not kunde_unten:
+            unten = standard.get("unten", unten) or unten
+
+    return {"oben": oben, "unten": unten}
 
 
 def is_rechnungsjahr_vorne():
@@ -581,7 +620,7 @@ def generate_rechnung_pdf(rechnung_id, save_to_disk=False, anonymize=False, outp
     # PDF-Dateiname
     now_str = datetime.now().strftime("%y%m%d_%H%M")
     rechnungs_nr = r.rechnungsnr
-    druckvorlage_kuerzel = f"_{druckvorlage['kuerzel']}_" if druckvorlage else ""
+    druckvorlage_kuerzel = f"_{druckvorlage['kuerzel']}" if druckvorlage else ""
     is_therapie_kkasse_template = druckvorlage and int(kunde.druckvorlage_id) == 2
     is_unternehmerisch_template = druckvorlage and druckvorlage["kuerzel"] == "sup"
     kuerzel = kunde.kuerzel if kunde else "kunde"
@@ -1041,8 +1080,9 @@ def create_rechnungen_aus_termine():
                     "error": f"Kunde {kunde.nachname} ({kunde_id}) hat keine gültige Druckvorlage (1,2,3) hinterlegt. Bitte zuerst eine Druckvorlage auswählen."
                 }), 400
 
-            rechnung_text_oben = (kunde.rechnungTextObenVorgabe or "").strip() or standard_rechnungstexte["oben"]
-            rechnung_text_unten = (kunde.rechnungTextUntenVorgabe or "").strip() or standard_rechnungstexte["unten"]
+            rechnungstexte = resolve_rechnungstexte(kunde)
+            rechnung_text_oben = rechnungstexte["oben"]
+            rechnung_text_unten = rechnungstexte["unten"]
 
             # --- Rechnungsnummer generieren ---
             rechnungsnr = generate_rechnungsnummer()
