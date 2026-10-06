@@ -1,9 +1,11 @@
 
-from flask import Blueprint, Flask, render_template, request, redirect, url_for, render_template_string, jsonify, make_response, send_from_directory
+from flask import Blueprint, Flask, render_template, request, redirect, url_for, render_template_string, jsonify, make_response, send_from_directory, session
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from database import db
 import os
+import hashlib
 import logging
 import signal
 import shutil
@@ -19,6 +21,18 @@ import time
 from models import Rechnung, Mahnung, Termin, Kunde, Leistung, Druckvorlage
 
 app = Flask(__name__)
+
+
+def _build_secret_key():
+    from config import config as app_config
+
+    salt = app_config.get("security", "passphrase_salt", fallback="").strip()
+    seed = f"psydb-session::{DB_FILE}::{salt}"
+    return hashlib.sha256(seed.encode("utf-8")).hexdigest()
+
+
+app.config["SECRET_KEY"] = _build_secret_key()
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(minutes=15)
 
 
 def configure_logging(flask_app):
@@ -40,20 +54,60 @@ def configure_logging(flask_app):
 
 configure_logging(app)
 
+PASSPHRASE_INACTIVITY_TIMEOUT = timedelta(minutes=15)
+
+
+def _passphrase_activity_key():
+    return "passphrase_last_activity"
+
+
+def _touch_passphrase_activity():
+    session[_passphrase_activity_key()] = datetime.now(timezone.utc).timestamp()
+    session.permanent = True
+
+
+def _passphrase_activity_expired():
+    last_activity = session.get(_passphrase_activity_key())
+    if last_activity is None:
+        return True
+
+    try:
+        last_activity = float(last_activity)
+    except (TypeError, ValueError):
+        return True
+
+    last_seen = datetime.fromtimestamp(last_activity, tz=timezone.utc)
+    return datetime.now(timezone.utc) - last_seen >= PASSPHRASE_INACTIVITY_TIMEOUT
+
+
+def _redirect_to_unlock():
+    return redirect(url_for("unlock", next=request.full_path.rstrip("?")))
+
+
+def _mark_redirect_as_unlocked(target_url):
+    parsed = urlsplit(target_url)
+    query_items = dict(parse_qsl(parsed.query, keep_blank_values=True))
+    query_items["unlocked"] = "1"
+    return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, urlencode(query_items), parsed.fragment))
+
 
 @app.before_request
 def require_unlock():
     if not use_passphrase_mode():
         return
-    if is_encryption_ready() and not should_force_passphrase_prompt():
+    if request.path in ("/unlock", "/api/activity"):
         return
+    if is_encryption_ready() and not should_force_passphrase_prompt():
+        if not _passphrase_activity_expired():
+            _touch_passphrase_activity()
+            return
     if request.path.startswith("/static/"):
         return
     if request.path in ("/favicon.ico", "/psyDB.ico"):
         return
-    if request.path.startswith("/unlock"):
-        return
-    return redirect(url_for("unlock", next=request.path))
+    if request.path.startswith("/api/"):
+        return jsonify({"error": "Passwort abgelaufen. Bitte erneut entsperren."}), 401
+    return _redirect_to_unlock()
 
 # SQLAlchemy konfigurieren
 app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{DB_FILE}"
@@ -296,14 +350,28 @@ def unlock():
             if passphrase != confirm:
                 return render_template("unlock.html", error="Passwörter stimmen nicht überein", setup_mode=setup_mode)
             set_new_passphrase(passphrase)
+            _touch_passphrase_activity()
             next_url = request.args.get("next") or url_for("seiten.kunden_seite")
-            return redirect(next_url)
+            return redirect(_mark_redirect_as_unlocked(next_url))
         if passphrase and verify_passphrase(passphrase):
             mark_passphrase_prompt_done()
+            _touch_passphrase_activity()
             next_url = request.args.get("next") or url_for("seiten.kunden_seite")
-            return redirect(next_url)
+            return redirect(_mark_redirect_as_unlocked(next_url))
         return render_template("unlock.html", error="Passwort falsch", setup_mode=setup_mode)
     return render_template("unlock.html", setup_mode=setup_mode)
+
+
+@app.post("/api/activity")
+def record_activity():
+    if not use_passphrase_mode():
+        return jsonify({"ok": True})
+    if not is_passphrase_initialized():
+        return jsonify({"ok": True})
+    if is_encryption_ready() and not should_force_passphrase_prompt() and not _passphrase_activity_expired():
+        _touch_passphrase_activity()
+        return jsonify({"ok": True})
+    return jsonify({"error": "Passwort abgelaufen"}), 401
 
 @app.get("/psyDB.ico")
 def psydb_favicon():
