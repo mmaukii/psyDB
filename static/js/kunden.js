@@ -1182,10 +1182,14 @@ async function reloadKundenTabelle() {
     let url;
     switch (filter) {
         case "aktiv":
-            url = "/api/kunden/aktiv";
-            break;
         case "inaktiv":
-            url = "/api/kunden/inaktiv";
+        case "in_gruppe":
+        case "ohne_gruppe":
+        case "aktiv_in_gruppe":
+        case "aktiv_ohne_gruppe":
+        case "inaktiv_in_gruppe":
+        case "inaktiv_ohne_gruppe":
+            url = "/api/kunden";
             break;
         case "alle":
         default:
@@ -1193,12 +1197,45 @@ async function reloadKundenTabelle() {
     }
 
     const res = await fetch(url);
-    const kunden = await res.json();
+    let kunden = await res.json();
     console.log("Geladene Kunden:", kunden);
+
+    const isInGruppe = (k) => Boolean(k.in_gruppe);
+    const isAktiv = (k) => Number(k.aktiv) === 1;
+
+    switch (filter) {
+        case "aktiv":
+            kunden = kunden.filter(k => isAktiv(k));
+            break;
+        case "inaktiv":
+            kunden = kunden.filter(k => !isAktiv(k));
+            break;
+        case "in_gruppe":
+            kunden = kunden.filter(k => isInGruppe(k));
+            break;
+        case "ohne_gruppe":
+            kunden = kunden.filter(k => !isInGruppe(k));
+            break;
+        case "aktiv_in_gruppe":
+            kunden = kunden.filter(k => isAktiv(k) && isInGruppe(k));
+            break;
+        case "aktiv_ohne_gruppe":
+            kunden = kunden.filter(k => isAktiv(k) && !isInGruppe(k));
+            break;
+        case "inaktiv_in_gruppe":
+            kunden = kunden.filter(k => !isAktiv(k) && isInGruppe(k));
+            break;
+        case "inaktiv_ohne_gruppe":
+            kunden = kunden.filter(k => !isAktiv(k) && !isInGruppe(k));
+            break;
+        default:
+            break;
+    }
+
     // Sortieren nach Kürzel alphabetisch
     kunden.sort((a, b) => {
-        const kuerzelA = a.kuerzel.toLowerCase();
-        const kuerzelB = b.kuerzel.toLowerCase();
+        const kuerzelA = (a.kuerzel || "").toLowerCase();
+        const kuerzelB = (b.kuerzel || "").toLowerCase();
         if (kuerzelA < kuerzelB) return -1;
         if (kuerzelA > kuerzelB) return 1;
         return 0;
@@ -1209,6 +1246,7 @@ async function reloadKundenTabelle() {
     // stundensatz formatieren
     let stundensatzNum = parseFloat(k.stundensatz);
     let stundensatzFormatted = isNaN(stundensatzNum) ? "" : new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(stundensatzNum);
+    const rowStyle = Number(k.aktiv) === 0 ? "color:#7a7a7a; opacity:0.75;" : "";
 
     return `
         <tr
@@ -1232,12 +1270,14 @@ async function reloadKundenTabelle() {
             data-rechnungTextObenVorgabe="${k.rechnungTextObenVorgabe}"
             data-rechnungTextUntenVorgabe="${k.rechnungTextUntenVorgabe}"
             data-aktiv="${k.aktiv}"
+            data-in-gruppe="${Boolean(k.in_gruppe)}"
             data-druckvorlage_id="${k.druckvorlage_id || ''}"
             data-svnr="${k.svnr || ''}"
             data-krankenkasse="${k.krankenkasse || ''}"
             data-pdf_passwort="${k.pdf_passwort || ''}"
             data-pdf_passwort_hinweis="${k.pdf_passwort_hinweis || ''}"
-            data-diagnose="${k.diagnose || ''}" >  
+            data-diagnose="${k.diagnose || ''}"
+            style="${rowStyle}">  
             <td>${k.kuerzel}</td>
         </tr>
     `}).join("");

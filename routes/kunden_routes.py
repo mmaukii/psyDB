@@ -43,11 +43,11 @@ def _to_float_or_none(value):
     except (TypeError, ValueError):
         return None
 
-# --- Alle Kunden ---
-@kunden_bp.get("/kunden")
-def get_all_kunden():
-    kunden = Kunde.query.order_by(Kunde.nachname).all()
-    return jsonify([{
+
+def _kunde_dict(k, in_gruppe=None):
+    if in_gruppe is None:
+        in_gruppe = GruppenKunde.query.filter_by(kunde_id=k.id).first() is not None
+    return {
         "id": k.id,
         "nachname": k.nachname,
         "vorname": k.vorname,
@@ -68,112 +68,41 @@ def get_all_kunden():
         "druckvorlage_id": k.druckvorlage_id,
         "therapieform": k.therapieform,
         "aktiv": k.aktiv,
+        "in_gruppe": bool(in_gruppe),
         "svnr": k.svnr,
         "krankenkasse": k.krankenkasse,
         "diagnose": k.diagnose,
         "pdf_passwort": k.pdf_passwort,
         "pdf_passwort_hinweis": k.pdf_passwort_hinweis,
-        "dauer_min": k.dauer_min
-    } for k in kunden])
+        "dauer_min": k.dauer_min,
+    }
+
+# --- Alle Kunden ---
+@kunden_bp.get("/kunden")
+def get_all_kunden():
+    kunden = Kunde.query.order_by(Kunde.nachname).all()
+    gruppen_kunde_ids = {gk.kunde_id for gk in GruppenKunde.query.with_entities(GruppenKunde.kunde_id).all()}
+    return jsonify([_kunde_dict(k, in_gruppe=(k.id in gruppen_kunde_ids)) for k in kunden])
 
 # --- aktive Kunden ---
 @kunden_bp.get("/kunden/aktiv")
 def get_aktive_kunden():
     kunden = Kunde.query.filter_by(aktiv=1).order_by(Kunde.nachname).all()
-    return jsonify([{
-        "id": k.id,
-        "nachname": k.nachname,
-        "vorname": k.vorname,
-        "email": k.email,
-        "adresse": k.adresse,
-        "plz": k.plz,
-        "ort": k.ort,
-        "tel": k.tel,
-        "stundensatz": k.stundensatz,
-        "kuerzel": k.kuerzel,
-        "geschlecht": k.geschlecht,
-        "gebdatum": k.gebdatum,
-        "ust": k.ust,
-        "rechnungTextObenVorgabe": k.rechnungTextObenVorgabe,
-        "rechnungTextUntenVorgabe": k.rechnungTextUntenVorgabe,
-        "doku": k.doku,
-        "standort_id": k.standort_id,
-        "druckvorlage_id": k.druckvorlage_id,
-        "therapieform": k.therapieform,
-        "aktiv": k.aktiv,
-        "svnr": k.svnr,
-        "krankenkasse": k.krankenkasse,
-        "diagnose": k.diagnose,
-        "pdf_passwort": k.pdf_passwort,
-        "pdf_passwort_hinweis": k.pdf_passwort_hinweis,
-        "dauer_min": k.dauer_min
-    } for k in kunden])
+    gruppen_kunde_ids = {gk.kunde_id for gk in GruppenKunde.query.with_entities(GruppenKunde.kunde_id).all()}
+    return jsonify([_kunde_dict(k, in_gruppe=(k.id in gruppen_kunde_ids)) for k in kunden])
 
 # --- inaktive Kunden ---
 @kunden_bp.get("/kunden/inaktiv")
 def get_inaktive_kunden():      
     kunden = Kunde.query.filter_by(aktiv=0).order_by(Kunde.nachname).all()
-    return jsonify([{
-        "id": k.id,
-        "nachname": k.nachname,
-        "vorname": k.vorname,
-        "email": k.email,
-        "adresse": k.adresse,
-        "plz": k.plz,
-        "ort": k.ort,
-        "tel": k.tel,
-        "stundensatz": k.stundensatz,
-        "kuerzel": k.kuerzel,
-        "geschlecht": k.geschlecht,
-        "gebdatum": k.gebdatum,
-        "ust": k.ust,
-        "rechnungTextObenVorgabe": k.rechnungTextObenVorgabe,
-        "rechnungTextUntenVorgabe": k.rechnungTextUntenVorgabe,
-        "doku": k.doku,
-        "standort_id": k.standort_id,
-        "druckvorlage_id": k.druckvorlage_id,
-        "therapieform": k.therapieform,
-        "aktiv": k.aktiv,
-        "svnr": k.svnr,
-        "krankenkasse": k.krankenkasse,
-        "diagnose": k.diagnose,
-        "pdf_passwort": k.pdf_passwort,
-        "pdf_passwort_hinweis": k.pdf_passwort_hinweis,
-        "dauer_min": k.dauer_min
-    } for k in kunden])
+    gruppen_kunde_ids = {gk.kunde_id for gk in GruppenKunde.query.with_entities(GruppenKunde.kunde_id).all()}
+    return jsonify([_kunde_dict(k, in_gruppe=(k.id in gruppen_kunde_ids)) for k in kunden])
 
 # --- Einzelner Kunde ---
 @kunden_bp.get("/kunden/<int:id>")
 def get_kunde(id):
     k = Kunde.query.get_or_404(id)
-    return jsonify({
-        "id": k.id,
-        "nachname": k.nachname,
-        "vorname": k.vorname,
-        "email": k.email,
-        "adresse": k.adresse,
-        "plz": k.plz,
-        "ort": k.ort,
-        "tel": k.tel,
-        "stundensatz": k.stundensatz,
-        "kuerzel": k.kuerzel,
-        "geschlecht": k.geschlecht,
-        "gebdatum": k.gebdatum,
-        "ust": k.ust,
-        "rechnungTextObenVorgabe": k.rechnungTextObenVorgabe,
-        "rechnungTextUntenVorgabe": k.rechnungTextUntenVorgabe,
-        "doku": k.doku,
-        "standort_id": k.standort_id,
-        "druckvorlage_id": k.druckvorlage_id,
-        "therapieform": k.therapieform,
-        "aktiv": k.aktiv,
-        "svnr": k.svnr,
-        "krankenkasse": k.krankenkasse,
-        "diagnose": k.diagnose,
-        "pdf_passwort": k.pdf_passwort,
-        "pdf_passwort_hinweis": k.pdf_passwort_hinweis,
-        "dauer_min": k.dauer_min
-    })
+    return jsonify(_kunde_dict(k))
 
 # --- Kunde anlegen ---
 @kunden_bp.post("/kunden")
