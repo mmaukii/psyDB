@@ -1,8 +1,13 @@
 # routes/kunden_routes.py
 
+import csv
+import io
+import re
+from decimal import Decimal, InvalidOperation
+
 from flask import Blueprint, request, jsonify
 from database import db
-from models import Kunde, GruppenKunde, Gruppe
+from models import Kunde, GruppenKunde, Gruppe, Standort, Druckvorlage, Leistung
 from datetime import datetime, timezone
 
 kunden_bp = Blueprint("kunden", __name__)
@@ -42,6 +47,63 @@ def _to_float_or_none(value):
         return float(normalized)
     except (TypeError, ValueError):
         return None
+
+def decimal_value(raw):
+        if raw is None:
+            return None
+        text = str(raw).strip().replace(" ", "").replace("€", "")
+        if not text:
+            return None
+        text = text.replace(".", "").replace(",", ".") if text.count(".") and text.count(",") else text.replace(",", ".")
+        try:
+            return Decimal(text)
+        except (InvalidOperation, ValueError):
+            return None
+
+def yes_value(raw):
+        if raw is None:
+            return 0
+        normalized = str(raw).strip().lower()
+        if normalized in {"0", "nein", "n", "no", "false", "falsch", "aus"}:
+            return 0
+        return 1 if normalized in {"1", "ja", "j", "yes", "true", "wahr", "an"} else 0
+
+def therapieform_value(raw):
+        if raw is None:
+            return None
+        text = str(raw).strip()
+        if text.isdigit():
+            return int(text)
+        normalized = text.lower()
+        for leistung in Leistung.query.all():
+            if leistung.bezeichnung and leistung.bezeichnung.strip().lower() == normalized:
+                return leistung.id
+        if normalized in {"einzeltherapie", "einzel therapie"}:
+            return 1
+        if normalized in {"gruppentherapie", "gruppen therapie"}:
+            return 2
+        if normalized in {"supervision", "einzelsupervision"}:
+            return 3
+        if normalized in {"gruppensupervision", "gruppe supervision"}:
+            return 4
+        if normalized in {"coaching"}:
+            return 5
+        if normalized in {"gruppencaching", "gruppencoaching"}:
+            return 6
+        return None
+
+def birthdate_value(raw):
+        if raw is None:
+            return None
+        text = str(raw).strip()
+        if not text:
+            return None
+        for date_format in ("%d.%m.%Y", "%d/%m/%Y", "%Y-%m-%d"):
+            try:
+                return datetime.strptime(text, date_format).strftime("%Y-%m-%d")
+            except ValueError:
+                continue
+        return text
 
 # --- Alle Kunden ---
 @kunden_bp.get("/kunden")
@@ -174,6 +236,193 @@ def get_kunde(id):
         "pdf_passwort_hinweis": k.pdf_passwort_hinweis,
         "dauer_min": k.dauer_min
     })
+
+# --- Kunden per CSV importieren ---
+@kunden_bp.post("/kunden/import-csv")
+def import_kunden_csv():
+    uploaded = request.files.get("file")
+    if not uploaded or not uploaded.filename:
+        return jsonify({"error": "Keine CSV-Datei ausgewählt"}), 400
+
+    try:
+        text = uploaded.read().decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return jsonify({"error": "Die CSV-Datei muss UTF-8 kodiert sein"}), 400
+
+    try:
+        sample = text[:8192]
+        try:
+            dialect = csv.Sniffer().sniff(sample, delimiters=";,\t")
+        except csv.Error:
+            dialect = csv.excel
+        reader = csv.DictReader(io.StringIO(text), dialect=dialect)
+        fieldnames = reader.fieldnames or []
+    except Exception as exc:
+        return jsonify({"error": f"CSV konnte nicht gelesen werden: {exc}"}), 400
+
+    def header_name(field):
+        aliases = {
+            "vorname": ("vorname", "Vorname"),
+            "kuerzel": ("kuerzel", "Kürzel", "Kuerzel"),
+            "nachname": ("nachname", "Nachname"),
+            "adresse": ("adresse", "straße und hausnummer", "Strasse und Hausnummer", "Straße und Hausnummer"),
+            "ort": ("ort", "stadt", "Stadt"),
+            "plz": ("plz", "PLZ"),
+            "email": ("email", "e-mail", "E-Mail"),
+            "tel": ("tel", "telefon", "Telefon"),
+            "aktiv": ("aktiv", "Aktiv"),
+            "stundensatz": ("stundensatz", "Stundensatz"),
+            "ust": ("ust", "umsatzsteuerpflichtig", "Umsatzsteuerpflichtig"),
+            "bereich": ("bereich", "Bereich", "therapieform", "Therapieform"),
+            "geschlecht": ("geschlecht", "Geschlecht"),
+            "gebdatum": ("geburtsdatum", "Geburtsdatum", "gebdatum"),
+            "krankenkasse": ("krankenkasse", "Krankenkasse"),
+            "svnr": ("svnr", "sozv", "sozialversicherungsnummer", "Sozialversicherungsnummer:", "Sozialversicherungsnummer", "sv nummer", "versichertennummer", "versicherungsnummer"),
+            "diagnose": ("diagnose", "Diagnose"),
+            "zusatztext": ("zusatztext rechnung", "Zusatztext Rechnung", "rechnungstextuntenvorgabe"),
+        }[field]
+        normalized = {str(name).strip().lower().rstrip(":").strip(): name for name in fieldnames}
+        for alias in aliases:
+            alias_key = str(alias).strip().lower().rstrip(":").strip()
+            if alias_key in normalized:
+                return normalized[alias_key]
+        return None
+
+    def value(row, field):
+        column = header_name(field)
+        if not column:
+            return None
+        raw = row.get(column)
+        if raw is None:
+            return None
+        result = str(raw).strip()
+        return result or None
+
+    def clean_kuerzel(vorname, nachname):
+        base = "".join(re.findall(r"[A-Za-zÄÖÜäöüß0-9]", f"{nachname or ''}{vorname or ''}"))
+        return base[:12].upper() or None
+
+    def active_value(raw):
+        if raw is None:
+            return 1
+        normalized = str(raw).strip().strip('"\'').casefold()
+        if normalized in {"0", "nein", "n", "no", "false", "falsch", "inaktiv", "nicht aktiv", "aus", "off"}:
+            return 0
+        if normalized in {"1", "ja", "j", "yes", "true", "wahr", "aktiv", "an", "on"}:
+            return 1
+        return 1
+
+    def gender_value(raw):
+        if raw is None:
+            return None
+        normalized = str(raw).strip().lower()
+        if normalized in {"m", "männlich", "maennlich", "mann", "male"}:
+            return "m"
+        if normalized in {"w", "weiblich", "frau", "female"}:
+            return "w"
+        if normalized in {"d", "divers", "diverse"}:
+            return "d"
+        return None
+
+    if not header_name("nachname"):
+        return jsonify({"error": "CSV-Spalte 'Nachname' fehlt"}), 400
+
+    standort = Standort.query.order_by(Standort.standard.desc(), Standort.id.asc()).first()
+    druckvorlage = Druckvorlage.query.order_by(Druckvorlage.id.asc()).first()
+    if not standort:
+        return jsonify({"error": "Kein Standort in der Datenbank vorhanden"}), 400
+    if not druckvorlage:
+        druckvorlage = Druckvorlage(
+            name="Standard",
+            pfad="",
+            kuerzel="STD",
+            timestamp=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        )
+        db.session.add(druckvorlage)
+        db.session.flush()
+
+    counts = {"eingefuegt": 0, "duplikate": 0, "uebersprungen": 0}
+    errors = []
+    now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+    try:
+        for line_number, row in enumerate(reader, start=2):
+            vorname = value(row, "vorname")
+            nachname = value(row, "nachname")
+            kuerzel = value(row, "kuerzel") or clean_kuerzel(vorname, nachname)
+
+            if not nachname:
+                counts["uebersprungen"] += 1
+                errors.append(f"Zeile {line_number}: Nachname fehlt")
+                continue
+            if not kuerzel:
+                counts["uebersprungen"] += 1
+                errors.append(f"Zeile {line_number}: Kürzel konnte nicht erzeugt werden")
+                continue
+
+            existing = Kunde.query.filter_by(kuerzel=kuerzel).first()
+            if existing:
+                existing.vorname = value(row, "vorname")
+                existing.nachname = value(row, "nachname")
+                existing.adresse = value(row, "adresse")
+                existing.ort = value(row, "ort")
+                existing.plz = value(row, "plz")
+                existing.email = value(row, "email")
+                existing.tel = value(row, "tel")
+                existing.aktiv = active_value(value(row, "aktiv"))
+                existing.ust = yes_value(value(row, "ust"))
+                existing.therapieform = therapieform_value(value(row, "bereich"))
+                existing.geschlecht = gender_value(value(row, "geschlecht"))
+                existing.gebdatum = birthdate_value(value(row, "gebdatum"))
+                existing.stundensatz = decimal_value(value(row, "stundensatz"))
+                existing.krankenkasse = value(row, "krankenkasse")
+                existing.svnr = value(row, "svnr")
+                existing.diagnose = value(row, "diagnose")
+                existing.rechnungTextObenVorgabe = ""
+                existing.rechnungTextUntenVorgabe = ""
+                existing.changestamp = now
+                counts["duplikate"] += 1
+                continue
+
+            kunde = Kunde(
+                nachname=nachname,
+                vorname=vorname,
+                kuerzel=kuerzel,
+                adresse=value(row, "adresse"),
+                ort=value(row, "ort"),
+                plz=value(row, "plz"),
+                email=value(row, "email"),
+                tel=value(row, "tel"),
+                aktiv=active_value(value(row, "aktiv")),
+                stundensatz=decimal_value(value(row, "stundensatz")),
+                ust=yes_value(value(row, "ust")),
+                therapieform=therapieform_value(value(row, "bereich")),
+                geschlecht=gender_value(value(row, "geschlecht")),
+                gebdatum=birthdate_value(value(row, "gebdatum")),
+                krankenkasse=value(row, "krankenkasse"),
+                svnr=value(row, "svnr"),
+                diagnose=value(row, "diagnose"),
+                rechnungTextObenVorgabe="",
+                rechnungTextUntenVorgabe="",
+                standort_id=standort.id,
+                druckvorlage_id=druckvorlage.id,
+                timestamp=now,
+                changestamp=now,
+            )
+            db.session.add(kunde)
+            counts["eingefuegt"] += 1
+
+        db.session.commit()
+    except Exception as exc:
+        db.session.rollback()
+        return jsonify({"error": f"Import fehlgeschlagen: {exc}"}), 500
+
+    return jsonify({
+        "message": "Kundenimport abgeschlossen",
+        "counts": counts,
+        "errors": errors[:20],
+    })
+
 
 # --- Kunde anlegen ---
 @kunden_bp.post("/kunden")

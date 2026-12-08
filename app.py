@@ -1,4 +1,3 @@
-
 from flask import Blueprint, Flask, render_template, request, redirect, url_for, render_template_string, jsonify, make_response, send_from_directory
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
@@ -16,7 +15,7 @@ from routes.auswertung_routes import auswertung_bp
 from services.backup_service import backup_sqlite_db
 from config import DB_FILE, MAX_BACKUPS, set_passphrase, use_passphrase_mode, is_encryption_ready, verify_passphrase, is_passphrase_initialized, set_new_passphrase, should_force_passphrase_prompt, mark_passphrase_prompt_done  # <-- import aus ini
 import time
-from models import Rechnung, Mahnung, Termin, Kunde, Leistung, Druckvorlage
+from models import Rechnung, Mahnung, Termin, Kunde, Leistung, Druckvorlage, Standort
 
 app = Flask(__name__)
 
@@ -272,6 +271,15 @@ with app.app_context():
         ]
         db.session.add_all(Leistung(**leistung) for leistung in standard_leistungen)
 
+    # Standard-Druckvorlage anlegen, falls keine existiert
+    if not Druckvorlage.query.first():
+        standardvorlage = Druckvorlage(
+            name='Standard',
+            pfad='',
+            kuerzel='STD',
+            timestamp=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        )
+        db.session.add(standardvorlage)
     
     db.session.commit()
     

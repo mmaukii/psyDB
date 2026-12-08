@@ -687,3 +687,52 @@ document.addEventListener('DOMContentLoaded', function() {
 	}
     loadLeistungen();
 });
+
+// Kunden per CSV importieren
+const importKundenCsvBtn = document.getElementById("importKundenCsvBtn");
+if (importKundenCsvBtn) {
+    importKundenCsvBtn.addEventListener("click", async () => {
+        const fileInput = document.getElementById("kundenCsvFile");
+        const file = fileInput?.files?.[0];
+        if (!file) {
+            alert("Bitte zuerst eine CSV-Datei auswählen!");
+            return;
+        }
+
+        importKundenCsvBtn.disabled = true;
+        importKundenCsvBtn.textContent = "Import läuft ...";
+
+        try {
+            const formData = new FormData();
+            formData.append("file", file);
+            const response = await fetch("/api/kunden/import-csv", {
+                method: "POST",
+                body: formData
+            });
+            const data = await response.json();
+
+            if (!response.ok) {
+                alert("Fehler beim Kundenimport: " + (data.error || response.statusText));
+                return;
+            }
+
+            const counts = data.counts || {};
+            let message =
+                "Kundenimport abgeschlossen:\n\n" +
+                "Neu eingefügt: " + (counts.eingefuegt || 0) + "\n" +
+                "Bereits vorhandene Kürzel: " + (counts.duplikate || 0) + "\n" +
+                "Übersprungene Zeilen: " + (counts.uebersprungen || 0);
+            if (data.errors?.length) {
+                message += "\n\n" + data.errors.join("\n");
+            }
+            alert(message);
+            fileInput.value = "";
+        } catch (error) {
+            console.error("Fehler beim Kundenimport:", error);
+            alert("Fehler beim Kundenimport: " + error.message);
+        } finally {
+            importKundenCsvBtn.disabled = false;
+            importKundenCsvBtn.textContent = "CSV importieren";
+        }
+    });
+}

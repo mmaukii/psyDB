@@ -1,5 +1,6 @@
 # macOS
 .DS_Store
+.gitignore
 
 # Python bytecode/cache
 __pycache__/
@@ -14,7 +15,9 @@ ENV/
 
 # Build and packaging artifacts
 build/
+build_neu/
 dist/
+dist_neu/
 *.egg-info/
 .pytest_cache/
 .mypy_cache/
