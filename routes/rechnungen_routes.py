@@ -573,7 +573,7 @@ def generate_rechnung_pdf(rechnung_id, save_to_disk=False, anonymize=False, outp
         db.session.query(Termin)
         .join(TermineRechnung, TermineRechnung.termin_id == Termin.id)
         .filter(TermineRechnung.rechnung_id == rechnung_id)
-        .order_by(Termin.datum.desc(), Termin.startzeit)
+        .order_by(Termin.datum.asc(), Termin.startzeit.asc())
         .all()
     )
 
