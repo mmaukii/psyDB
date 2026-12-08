@@ -1,8 +1,10 @@
 from flask import Blueprint, Flask, render_template, request, redirect, url_for, render_template_string, jsonify, make_response, send_from_directory
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from database import db
 import os
+import hashlib
 import logging
 import signal
 import shutil
@@ -18,6 +20,18 @@ import time
 from models import Rechnung, Mahnung, Termin, Kunde, Leistung, Druckvorlage, Standort
 
 app = Flask(__name__)
+
+
+def _build_secret_key():
+    from config import config as app_config
+
+    salt = app_config.get("security", "passphrase_salt", fallback="").strip()
+    seed = f"psydb-session::{DB_FILE}::{salt}"
+    return hashlib.sha256(seed.encode("utf-8")).hexdigest()
+
+
+app.config["SECRET_KEY"] = _build_secret_key()
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(minutes=15)
 
 
 def configure_logging(flask_app):
@@ -39,20 +53,60 @@ def configure_logging(flask_app):
 
 configure_logging(app)
 
+PASSPHRASE_INACTIVITY_TIMEOUT = timedelta(minutes=15)
+
+
+def _passphrase_activity_key():
+    return "passphrase_last_activity"
+
+
+def _touch_passphrase_activity():
+    session[_passphrase_activity_key()] = datetime.now(timezone.utc).timestamp()
+    session.permanent = True
+
+
+def _passphrase_activity_expired():
+    last_activity = session.get(_passphrase_activity_key())
+    if last_activity is None:
+        return True
+
+    try:
+        last_activity = float(last_activity)
+    except (TypeError, ValueError):
+        return True
+
+    last_seen = datetime.fromtimestamp(last_activity, tz=timezone.utc)
+    return datetime.now(timezone.utc) - last_seen >= PASSPHRASE_INACTIVITY_TIMEOUT
+
+
+def _redirect_to_unlock():
+    return redirect(url_for("unlock", next=request.full_path.rstrip("?")))
+
+
+def _mark_redirect_as_unlocked(target_url):
+    parsed = urlsplit(target_url)
+    query_items = dict(parse_qsl(parsed.query, keep_blank_values=True))
+    query_items["unlocked"] = "1"
+    return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, urlencode(query_items), parsed.fragment))
+
 
 @app.before_request
 def require_unlock():
     if not use_passphrase_mode():
         return
-    if is_encryption_ready() and not should_force_passphrase_prompt():
+    if request.path in ("/unlock", "/api/activity"):
         return
+    if is_encryption_ready() and not should_force_passphrase_prompt():
+        if not _passphrase_activity_expired():
+            _touch_passphrase_activity()
+            return
     if request.path.startswith("/static/"):
         return
     if request.path in ("/favicon.ico", "/psyDB.ico"):
         return
-    if request.path.startswith("/unlock"):
-        return
-    return redirect(url_for("unlock", next=request.path))
+    if request.path.startswith("/api/"):
+        return jsonify({"error": "Passwort abgelaufen. Bitte erneut entsperren."}), 401
+    return _redirect_to_unlock()
 
 # SQLAlchemy konfigurieren
 app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{DB_FILE}"
@@ -218,29 +272,42 @@ with app.app_context():
         db.session.add(dummy)
         db.session.commit()
     programmvariable_defaults = [
-        {'name': 'webdav_pfad', 'wert': '', 'bezeichnung': 'Pfad für Webdav', 'sort': 204, 'checkbox': False},
-        {'name': 'webdav_user', 'wert': '', 'bezeichnung': 'WebDAV Benutzer', 'sort': 205, 'checkbox': False},
-        {'name': 'mahnspesen', 'wert': '5', 'bezeichnung': 'Mahnspesen', 'sort': 102, 'checkbox': False},
-        {'name': 'verzugszinsen_proz', 'wert': '4', 'bezeichnung': 'Verzugszinsen in %', 'sort': 103, 'checkbox': False},
+        {'name': 'webdav_pfad', 'wert': '', 'bezeichnung': 'Pfad für Webdav', 'sort': 503, 'checkbox': False},
+        {'name': 'webdav_user', 'wert': '', 'bezeichnung': 'WebDAV Benutzer', 'sort': 504, 'checkbox': False},
+        {'name': 'termine_kalender', 'wert': '', 'bezeichnung': 'Webdav Kalender für Termine', 'sort': 501, 'checkbox': False},
+        {'name': 'andere_kalender', 'wert': '', 'bezeichnung': 'weitere Webdav Kalender, bei mehreren mit ";" trennen', 'sort': 502, 'checkbox': False},
+        {'name': 'kalender_sync', 'wert': '0', 'bezeichnung': 'Kalender synchronisieren?', 'sort': 520, 'checkbox': True},
+        {'name': 'kalender_sync_art', 'wert': '0', 'bezeichnung': 'Ereignisse auch vom online Kalender holen (ansonsten wird nur nach online Kalender geschrieben)', 'sort': 505, 'checkbox': True},
+        {'name': 'kalender_sync_nur_zum_server', 'wert': '1', 'bezeichnung': 'Kalender nur zum Server synchronisieren', 'sort': 522, 'checkbox': True},
+        {'name': 'kalender_sync_abfragen', 'wert': '0', 'bezeichnung': 'Fragen bevor Änderung vom Onlinekalender übernommen werden', 'sort': 550, 'checkbox': True},
+        {'name': 'kalender_sync_beim_start', 'wert': '1', 'bezeichnung': 'Kalender beim Programmstart automatisch synchronisieren', 'sort': 551, 'checkbox': True},
+        {'name': 'letzte_kalender_sync', 'wert': '', 'bezeichnung': None, 'sort': None, 'checkbox': False},
+
         {'name': 'zahlungsziel_tage_rechnung', 'wert': '14', 'bezeichnung': 'Zahlungsziel Tage für Rechnungen', 'sort': 100, 'checkbox': False},
         {'name': 'zahlungsziel_tage_mahnung', 'wert': '14', 'bezeichnung': 'Zahlungsziel Tage für Mahnungen', 'sort': 101, 'checkbox': False},
-        {'name': 'termine_kalender', 'wert': 'praxis', 'bezeichnung': 'Webdav Kalender für Termine', 'sort': 202, 'checkbox': False},
-        {'name': 'andere_kalender', 'wert': 'Personal', 'bezeichnung': 'weitere Webdav Kalender, bei mehreren mit ";" trennen', 'sort': 203, 'checkbox': False},
-        {'name': 'logo_file', 'wert': '/static/firmen_neu.png', 'bezeichnung': 'Pfad zur Logodatei', 'sort': 401, 'checkbox': False},
-        {'name': 'rechnungs_pfad', 'wert': '', 'bezeichnung': 'Ordner für automatische Rechnungsablage bei email-Versand. Wenn leer keine Ablage', 'sort': 104, 'checkbox': False},
-        {'name': 'db_passphrase_set', 'wert': '0', 'bezeichnung': 'DB Passwort gesetzt (0/1)', 'sort': None, 'checkbox': False},
-        #{'name': 'db_passphrase_check', 'wert': '', 'bezeichnung': 'DB Passwort Prüftoken', 'sort': None, 'checkbox': False},
+        {'name': 'mahnspesen', 'wert': '5', 'bezeichnung': 'Mahnspesen', 'sort': 102, 'checkbox': False},
+        {'name': 'verzugszinsen_proz', 'wert': '4', 'bezeichnung': 'Verzugszinsen in %', 'sort': 103, 'checkbox': False},
+
         {'name': 'rechnung_text_oben', 'wert': 'Sehr geehrte Damen und Herren,\nanbei erhalten Sie Ihre aktuelle Rechnung.', 'bezeichnung': 'Standardtext Rechnung oben', 'sort': 100, 'checkbox': False},
-        {'name': 'rechnung_text_unten', 'wert': 'Vielen Dank für Ihr Vertrauen.\nBitte überweisen Sie den Betrag innerhalb der angegebenen Frist.', 'bezeichnung': 'Standardtext Rechnung unten', 'sort': 101, 'checkbox': False},
+        {'name': 'rechnung_text_unten', 'wert': 'Bitte bei der Überweisung die Rechnungsnummer als Verwendungszweck angeben.\n\nVielen Dank für Ihr Vertrauen.\n', 'bezeichnung': 'Standardtext Rechnung unten', 'sort': 101, 'checkbox': False},
         {'name': 'email_text_nach_anrede', 'wert': 'anbei erhalten Sie Ihre aktuelle Rechnung als PDF.', 'bezeichnung': 'Standardtext E-Mail nach Anrede', 'sort': 110, 'checkbox': False},
-        {'name': 'max_backups', 'wert': '10', 'bezeichnung': 'Maximale Backups', 'sort': 101, 'checkbox': False},
-        {'name': 'auto_kuerzel_kunden', 'wert': '1', 'bezeichnung': 'Kürzel bei Kunden automatisch erstellen', 'sort': 102, 'checkbox': True},
-        {'name': 'rechnungsnummer_jahr_vorne', 'wert': '1', 'bezeichnung': 'Jahreszahl bei Rechnungsnummer vorne', 'sort': 103, 'checkbox': True},
-        {'name': 'pdf_ausgabe_verschluesseln', 'wert': '1', 'bezeichnung': 'PDF Ausgaben verschlüsseln (Rechnungen und Mahnungen)', 'sort': 105, 'checkbox': True},
-        {'name': 'letzte_kalender_sync', 'wert': '', 'bezeichnung': None, 'sort': None, 'checkbox': False},
-        {'name': 'kalender_sync', 'wert': '0', 'bezeichnung': 'Kalender synchronisieren', 'sort': 190, 'checkbox': True},
-        {'name': 'kalender_sync_nur_zum_server', 'wert': '1', 'bezeichnung': 'Kalender nur zum Server synchronisieren', 'sort': 191, 'checkbox': True},
-        {'name': 'kalender_sync_abfragen', 'wert': '0', 'bezeichnung': 'Fragen bevor Änderung vom Onlinekalender übernommen werden', 'sort': 192, 'checkbox': True},
+        {'name': 'rechnung_text_email', 'wert': 'anbei die letzte Rechnung.', 'bezeichnung': 'Text nach Anrede in Rechnungsmail', 'sort': 103, 'checkbox': False},
+        {'name': 'mahnung_text_email', 'wert': 'anbei die Mahnung für die Rechnung wie im Betreff angeführt.\n', 'bezeichnung': 'Text nach Anrede in Mahnungsmail', 'sort': 103, 'checkbox': False},
+        {'name': 'mahnung1_text_oben', 'wert': 'Sehr geehrte Damen und Herren,\nwir erinnern Sie höflich an die offene Forderung aus unserer Rechnung.', 'bezeichnung': 'Standardtext Mahnung 1 oben', 'sort': 120, 'checkbox': False},
+        {'name': 'mahnung1_text_unten', 'wert': 'Bitte überweisen Sie den fälligen Betrag zeitnah. Vielen Dank für Ihre Zusammenarbeit.', 'bezeichnung': 'Standardtext Mahnung 1 unten', 'sort': 121, 'checkbox': False},
+        {'name': 'mahnung2_text_oben', 'wert': 'Sehr geehrte Damen und Herren,\nwir möchten Sie noch einmal freundlich auf die offene Forderung hinweisen.', 'bezeichnung': 'Standardtext Mahnung 2 oben', 'sort': 122, 'checkbox': False},
+        {'name': 'mahnung2_text_unten', 'wert': 'Bitte begleichen Sie die offene Summe unverzüglich, damit weitere Schritte vermieden werden.', 'bezeichnung': 'Standardtext Mahnung 2 unten', 'sort': 123, 'checkbox': False},
+
+        {'name': 'standard_mail_versand_adresse', 'wert': '', 'bezeichnung': 'Standard mail Versand Adresse', 'sort': 200, 'checkbox': False},
+        {'name': 'rechnungsnummer_jahr_vorne', 'wert': '1', 'bezeichnung': 'Jahreszahl bei Rechnungsnummer vorne', 'sort': 201, 'checkbox': True},
+        {'name': 'auto_kuerzel_kunden', 'wert': '1', 'bezeichnung': 'Kürzel bei Kunden automatisch erstellen', 'sort': 322, 'checkbox': True},
+        {'name': 'rechnungs_pfad', 'wert': '', 'bezeichnung': 'Ordner für automatische Rechnungsablage bei email-Versand (absolut oder relativ). Wenn leer keine Ablage', 'sort': 301, 'checkbox': False},
+        {'name': 'pdf_ausgabe_verschluesseln', 'wert': '1', 'bezeichnung': 'PDF Ausgaben verschlüsseln (Rechnungen und Mahnungen)', 'sort': 302, 'checkbox': True},
+        {'name': 'max_backups', 'wert': '10', 'bezeichnung': 'Maximale Backups', 'sort': 303, 'checkbox': False},
+        {'name': 'logo_file', 'wert': '/static/firmen_neu.png', 'bezeichnung': 'Pfad zur Logodatei', 'sort': 330, 'checkbox': False},
+
+        {'name': 'db_passphrase_set', 'wert': '0', 'bezeichnung': 'DB Passwort gesetzt (0/1)', 'sort': None, 'checkbox': False},
+        {'name': 'db_passphrase_check', 'wert': '', 'bezeichnung': 'DB Passwort Prüftoken', 'sort': None, 'checkbox': False},
     ]
 
     for defaults in programmvariable_defaults:
@@ -304,14 +371,28 @@ def unlock():
             if passphrase != confirm:
                 return render_template("unlock.html", error="Passwörter stimmen nicht überein", setup_mode=setup_mode)
             set_new_passphrase(passphrase)
+            _touch_passphrase_activity()
             next_url = request.args.get("next") or url_for("seiten.kunden_seite")
-            return redirect(next_url)
+            return redirect(_mark_redirect_as_unlocked(next_url))
         if passphrase and verify_passphrase(passphrase):
             mark_passphrase_prompt_done()
+            _touch_passphrase_activity()
             next_url = request.args.get("next") or url_for("seiten.kunden_seite")
-            return redirect(next_url)
+            return redirect(_mark_redirect_as_unlocked(next_url))
         return render_template("unlock.html", error="Passwort falsch", setup_mode=setup_mode)
     return render_template("unlock.html", setup_mode=setup_mode)
+
+
+@app.post("/api/activity")
+def record_activity():
+    if not use_passphrase_mode():
+        return jsonify({"ok": True})
+    if not is_passphrase_initialized():
+        return jsonify({"ok": True})
+    if is_encryption_ready() and not should_force_passphrase_prompt() and not _passphrase_activity_expired():
+        _touch_passphrase_activity()
+        return jsonify({"ok": True})
+    return jsonify({"error": "Passwort abgelaufen"}), 401
 
 @app.get("/psyDB.ico")
 def psydb_favicon():

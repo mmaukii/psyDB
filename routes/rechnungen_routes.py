@@ -21,14 +21,14 @@ from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Tabl
 # Hilfsfunktion: Druckvorlagen-Mapping (1=Therapie, 2=Therapie-KKasse, 3=Unternehmerisch)
 def get_druckvorlage_info(druckvorlage_id):
     mapping = {
-        1: {"name": "Therapie", "kuerzel": "th"},
+        1: {"name": "Therapie", "kuerzel": "therapie"},
         2: {"name": "Therapie-KKasse", "kuerzel": "kk"},
-        3: {"name": "Unternehmerisch", "kuerzel": "ust"},
+        3: {"name": "Unternehmerisch", "kuerzel": "sup"},
     }
     try:
-        return mapping.get(int(druckvorlage_id), {"name": "Therapie", "kuerzel": "th"})
+        return mapping.get(int(druckvorlage_id), {"name": "Therapie", "kuerzel": "therapie"})
     except Exception:
-        return {"name": "Therapie", "kuerzel": "th"}
+        return {"name": "Therapie", "kuerzel": "therapie"}
 
 def get_zahlungsziel_tage():
     """Holt Zahlungsziel-Tage aus Programmvariablen"""
@@ -573,7 +573,7 @@ def generate_rechnung_pdf(rechnung_id, save_to_disk=False, anonymize=False, outp
         db.session.query(Termin)
         .join(TermineRechnung, TermineRechnung.termin_id == Termin.id)
         .filter(TermineRechnung.rechnung_id == rechnung_id)
-        .order_by(Termin.datum.desc(), Termin.startzeit)
+        .order_by(Termin.datum.asc(), Termin.startzeit.asc())
         .all()
     )
 
@@ -620,7 +620,7 @@ def generate_rechnung_pdf(rechnung_id, save_to_disk=False, anonymize=False, outp
     # PDF-Dateiname
     now_str = datetime.now().strftime("%y%m%d_%H%M")
     rechnungs_nr = r.rechnungsnr
-    druckvorlage_kuerzel = f"_{druckvorlage['kuerzel']}" if druckvorlage else ""
+    druckvorlage_kuerzel = f"_{druckvorlage['kuerzel']}_" if druckvorlage else ""
     is_therapie_kkasse_template = druckvorlage and int(kunde.druckvorlage_id) == 2
     is_unternehmerisch_template = druckvorlage and druckvorlage["kuerzel"] == "sup"
     kuerzel = kunde.kuerzel if kunde else "kunde"

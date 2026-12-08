@@ -43,6 +43,12 @@
 </div>
 
 <script src="{{ url_for('static', filename='js/allgemein.js') }}"></script>
+<script>
+    window.PSYDB_SESSION_TIMEOUT_MS = 10 * 60 * 1000;
+    window.PSYDB_UNLOCK_URL = "{{ url_for('unlock') }}";
+    window.PSYDB_ACTIVITY_ENDPOINT  "{{ url_for('record_activity') }}";
+</script>
+<script src="{{ url_for('static', filename='js/session_guard.js') }}"></script>
 
 {% block scripts %}{% endblock %}
 
