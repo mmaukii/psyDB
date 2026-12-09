@@ -15,6 +15,7 @@ from logging.handlers import TimedRotatingFileHandler
 from routes import kunden_bp, standorte_bp, termine_bp, rechnungen_bp, kalender_bp, gruppen_bp, gruppentermine_bp, gruppenkunden_bp ,  mahnungen_bp, programmvariablen_bp, dashboard_bp, druckvorlagen_bp, doku_bp, leistungen_bp
 from routes.auswertung_routes import auswertung_bp
 from services.backup_service import backup_sqlite_db
+from services.programmvariablen_secret_service import encrypt_secret_value, is_sensitive_programmvariable
 from config import DB_FILE, MAX_BACKUPS, set_passphrase, use_passphrase_mode, is_encryption_ready, verify_passphrase, is_passphrase_initialized, set_new_passphrase, should_force_passphrase_prompt, mark_passphrase_prompt_done  # <-- import aus ini
 import time
 from models import Rechnung, Mahnung, Termin, Kunde, Leistung, Druckvorlage, Standort
@@ -303,6 +304,7 @@ with app.app_context():
         {'name': 'auto_kuerzel_kunden', 'wert': '1', 'bezeichnung': 'Kürzel bei Kunden automatisch erstellen', 'sort': 322, 'checkbox': True},
         {'name': 'rechnungs_pfad', 'wert': '', 'bezeichnung': 'Ordner für automatische Rechnungsablage bei email-Versand (absolut oder relativ). Wenn leer keine Ablage', 'sort': 301, 'checkbox': False},
         {'name': 'pdf_ausgabe_verschluesseln', 'wert': '1', 'bezeichnung': 'PDF Ausgaben verschlüsseln (Rechnungen und Mahnungen)', 'sort': 302, 'checkbox': True},
+        {'name': 'pdf_owner_password', 'wert': 'pggRech', 'bezeichnung': 'PDF Zweitpasswort (Owner)', 'sort': 304, 'checkbox': False},
         {'name': 'max_backups', 'wert': '10', 'bezeichnung': 'Maximale Backups', 'sort': 303, 'checkbox': False},
         {'name': 'logo_file', 'wert': '/static/firmen_neu.png', 'bezeichnung': 'Pfad zur Logodatei', 'sort': 330, 'checkbox': False},
 
@@ -313,7 +315,17 @@ with app.app_context():
     for defaults in programmvariable_defaults:
         programmvariable = Programmvariable.query.filter_by(name=defaults['name']).first()
         if not programmvariable:
-            programmvariable = Programmvariable(**defaults)
+            initial_wert = defaults['wert']
+            if is_sensitive_programmvariable(defaults['name']):
+                initial_wert = encrypt_secret_value(initial_wert)
+
+            programmvariable = Programmvariable(
+                name=defaults['name'],
+                wert=initial_wert,
+                bezeichnung=defaults['bezeichnung'],
+                sort=defaults['sort'],
+                checkbox=defaults['checkbox'],
+            )
             db.session.add(programmvariable)
             continue
 
@@ -323,6 +335,11 @@ with app.app_context():
             programmvariable.sort = defaults['sort']
         if programmvariable.checkbox is None:
             programmvariable.checkbox = defaults['checkbox']
+
+        if is_sensitive_programmvariable(defaults['name']) and programmvariable.wert:
+            encrypted_value = encrypt_secret_value(programmvariable.wert)
+            if encrypted_value != programmvariable.wert:
+                programmvariable.wert = encrypted_value
 
     if not Leistung.query.first():
         standard_leistungen = [

@@ -17,6 +17,7 @@ from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas as pdf_canvas
 from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from services.programmvariablen_secret_service import decrypt_secret_value
 
 
 def _format_currency(value):
@@ -71,11 +72,24 @@ def _ps_single_quote(value):
     return "'" + str(value).replace("'", "''") + "'"
 
 
+PDF_OWNER_PASSWORD_FALLBACK = "pggRech"
+
+
 def _is_pdf_encryption_enabled():
     var = Programmvariable.query.filter_by(name="pdf_ausgabe_verschluesseln").first()
     if not var:
         return False
     return str(var.wert or "").strip().lower() in {"1", "true", "ja", "yes", "on"}
+
+
+def _get_pdf_owner_password():
+    owner_var = Programmvariable.query.filter_by(name="pdf_owner_password").first()
+    if not owner_var:
+        return PDF_OWNER_PASSWORD_FALLBACK
+
+    owner_password = decrypt_secret_value(owner_var.wert)
+    owner_password = str(owner_password or "").strip()
+    return owner_password or PDF_OWNER_PASSWORD_FALLBACK
 
 
 def _create_mahnung_doc(pdf_target, kunde):
@@ -92,7 +106,7 @@ def _create_mahnung_doc(pdf_target, kunde):
         if pdf_password:
             doc_kwargs["encrypt"] = StandardEncryption(
                 userPassword=pdf_password,
-                ownerPassword=pdf_password,
+                ownerPassword=_get_pdf_owner_password(),
                 canPrint=1,
                 canModify=0,
                 canCopy=0,

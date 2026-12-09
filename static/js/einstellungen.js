@@ -88,6 +88,48 @@ document.getElementById("testWebcalConnectionBtn").addEventListener("click", () 
         alert("Fehler beim Test der WebCal Verbindung!");
     });
 });
+
+const MASKED_SECRET_VALUE = "********";
+
+function escapeHtml(value) {
+    return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/\"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+}
+
+async function toggleSecretField(input, button) {
+    if (!input || !button) return;
+
+    const isRevealed = input.dataset.revealed === "1";
+    if (isRevealed) {
+        input.value = MASKED_SECRET_VALUE;
+        input.type = "password";
+        input.readOnly = true;
+        input.dataset.revealed = "0";
+        button.textContent = "Anzeigen";
+        return;
+    }
+
+    try {
+        const response = await fetch(`/api/programmvariablen/${input.dataset.id}/reveal`);
+        const data = await response.json();
+        if (!response.ok) {
+            throw new Error(data.error || "Konnte Wert nicht laden");
+        }
+
+        input.value = data.wert || "";
+        input.type = "text";
+        input.readOnly = false;
+        input.dataset.revealed = "1";
+        button.textContent = "Verbergen";
+    } catch (err) {
+        console.error("Fehler beim Anzeigen des geheimen Werts:", err);
+        alert("Geheimer Wert konnte nicht angezeigt werden.");
+    }
+}
 // Kopie von standorte.js, angepasst auf einstellungen
 function loadEinstellungen() {
     fetch('/api/standorte')
@@ -372,6 +414,23 @@ function loadProgrammvariablen() {
                 if (v.checkbox === true || v.checkbox === 1 || v.checkbox === "1") {
                     const checked = v.wert == "1" ? "checked" : "";
                     tdContent = `<td style="text-align:left;"><input type="checkbox" data-field="wert" data-id="${v.id}" ${checked}></td>`;
+                } else if (v.sensitive) {
+                    tdContent = `<td>
+                        <div class="secretFieldWrap">
+                            <input
+                                type="password"
+                                value="${escapeHtml(v.wert || "")}" 
+                                data-field="wert"
+                                data-id="${v.id}"
+                                data-sensitive="1"
+                                data-revealed="0"
+                                readonly
+                                autocomplete="off"
+                                class="sensitiveValueInput"
+                            >
+                            <button type="button" class="revealSecretBtn">Anzeigen</button>
+                        </div>
+                    </td>`;
                 } else {
                     tdContent = `<td contenteditable="true" data-field="wert" data-id="${v.id}">${v.wert || ""}</td>`;
                 }
@@ -380,6 +439,13 @@ function loadProgrammvariablen() {
                     ${tdContent}
                 `;
                 tbody.appendChild(tr);
+
+                const revealBtn = tr.querySelector(".revealSecretBtn");
+                const sensitiveInput = tr.querySelector('input[data-sensitive="1"]');
+                if (revealBtn && sensitiveInput) {
+                    revealBtn.addEventListener("click", () => toggleSecretField(sensitiveInput, revealBtn));
+                }
+
                 renderedRows.push(tr);
             });
 
@@ -502,6 +568,17 @@ document.getElementById("saveProgrammvariablenBtn").addEventListener("click", ()
             const wert = checkbox.checked ? "1" : "0";
             updates.push({ id: parseInt(id), wert: wert });
         } else {
+            const sensitiveInput = tr.querySelector('input[data-field="wert"][data-sensitive="1"]');
+            if (sensitiveInput) {
+                if (sensitiveInput.dataset.revealed !== "1" && sensitiveInput.value === MASKED_SECRET_VALUE) {
+                    return;
+                }
+                const id = sensitiveInput.dataset.id;
+                const wert = sensitiveInput.value;
+                updates.push({ id: parseInt(id), wert: wert });
+                return;
+            }
+
             const td = tr.querySelector('td[data-field="wert"]');
             if (td) {
                 const id = td.dataset.id;

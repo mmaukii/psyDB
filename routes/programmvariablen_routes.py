@@ -9,9 +9,34 @@ import keyring
 from config import use_passphrase_mode, verify_passphrase, set_new_passphrase, refresh_webdav_config
 from database import db
 from models import Programmvariable
+from services.programmvariablen_secret_service import (
+    MASKED_SECRET_VALUE,
+    decrypt_secret_value,
+    encrypt_secret_value,
+    get_masked_secret_value,
+    is_sensitive_programmvariable,
+)
 
 
 programmvariablen_bp = Blueprint("programmvariablen", __name__)
+
+
+def _serialize_programmvariable(v, reveal_secret=False):
+    is_sensitive = is_sensitive_programmvariable(v.name)
+    wert = v.wert
+
+    if is_sensitive:
+        wert = decrypt_secret_value(v.wert) if reveal_secret else get_masked_secret_value(v.wert)
+
+    return {
+        "id": v.id,
+        "name": v.name,
+        "bezeichnung": v.bezeichnung,
+        "wert": wert,
+        "sort": v.sort,
+        "checkbox": v.checkbox,
+        "sensitive": is_sensitive,
+    }
 
 
 # --- Alle Programmvariablen ---
@@ -19,14 +44,7 @@ programmvariablen_bp = Blueprint("programmvariablen", __name__)
 def get_all_programmvariablen():
     vars = Programmvariable.query.order_by(Programmvariable.sort.asc(), Programmvariable.id.asc()).all()
     return jsonify([
-        {
-            "id": v.id,
-            "name": v.name,
-            "bezeichnung": v.bezeichnung,
-            "wert": v.wert,
-            "sort": v.sort,
-            "checkbox": v.checkbox,
-        }
+        _serialize_programmvariable(v)
         for v in vars
         if v.name != "db_passphrase_check" and v.sort is not None
     ])
@@ -36,24 +54,26 @@ def get_all_programmvariablen():
 @programmvariablen_bp.get("/programmvariablen/<int:id>")
 def get_programmvariable(id):
     v = Programmvariable.query.get_or_404(id)
-    return jsonify({
-        "id": v.id,
-        "name": v.name,
-        "bezeichnung": v.bezeichnung,
-        "wert": v.wert,
-        "checkbox": v.checkbox,
-    })
+    return jsonify(_serialize_programmvariable(v))
 
 
 # --- Programmvariable nach Name ---
 @programmvariablen_bp.get("/programmvariablen/by-name/<string:name>")
 def get_programmvariable_by_name(name):
     v = Programmvariable.query.filter_by(name=name).first_or_404()
+    return jsonify(_serialize_programmvariable(v))
+
+
+@programmvariablen_bp.get("/programmvariablen/<int:id>/reveal")
+def reveal_programmvariable_secret(id):
+    v = Programmvariable.query.get_or_404(id)
+    if not is_sensitive_programmvariable(v.name):
+        return jsonify({"id": v.id, "wert": v.wert, "sensitive": False})
+
     return jsonify({
         "id": v.id,
-        "name": v.name,
-        "bezeichnung": v.bezeichnung,
-        "wert": v.wert,
+        "wert": decrypt_secret_value(v.wert),
+        "sensitive": True,
     })
 
 
@@ -65,9 +85,19 @@ def update_programmvariable(id):
     wert_changed = False
     checkbox_changed = False
 
-    if "wert" in data and data["wert"] != v.wert:
-        v.wert = data["wert"]
-        wert_changed = True
+    if "wert" in data:
+        incoming_wert = data["wert"]
+
+        if is_sensitive_programmvariable(v.name):
+            incoming_wert = "" if incoming_wert is None else str(incoming_wert)
+            if incoming_wert == MASKED_SECRET_VALUE:
+                incoming_wert = v.wert
+            else:
+                incoming_wert = encrypt_secret_value(incoming_wert)
+
+        if incoming_wert != v.wert:
+            v.wert = incoming_wert
+            wert_changed = True
 
     if "checkbox" in data and data["checkbox"] != v.checkbox:
         v.checkbox = data["checkbox"]
@@ -154,7 +184,11 @@ def change_passphrase():
 @programmvariablen_bp.post("/programmvariablen")
 def add_programmvariable():
     data = request.get_json() or {}
-    v = Programmvariable(name=data["name"], bezeichnung=data.get("bezeichnung", ""), wert=data.get("wert", ""))
+    wert = data.get("wert", "")
+    if is_sensitive_programmvariable(data.get("name")):
+        wert = encrypt_secret_value(wert)
+
+    v = Programmvariable(name=data["name"], bezeichnung=data.get("bezeichnung", ""), wert=wert)
     db.session.add(v)
     db.session.commit()
     return jsonify({"id": v.id}), 201
