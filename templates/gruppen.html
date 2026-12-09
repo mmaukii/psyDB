@@ -1,6 +1,5 @@
-
-
 {% extends "base.html" %}
+{% block title %}psyDB – Gruppen{% endblock %}
 
 {% block page %}
 <div class="auswahl-links-wrapper">
@@ -162,7 +161,7 @@
         <!-- Linke Gruppe: Überschrift + Tabs -->
         <div style="display: flex; align-items: center;">
             <!-- Abstand nur zwischen Text und erstem Button -->
-            <button class="tab active" data-tab="termine" style="margin-left: 20px;">Termine der Gruppe</button>
+            <button class="tab active" data-tab="termine" style="margin-left: 20px;"></button>
             <button class="tab" data-tab="anwesenheit">Anwesenheit bei Terminen</button>
             <button class="tab" data-tab="preise">Preise für Teilnehmer</button>
             <button class="tab" data-tab="gruppen-doku">Gruppendoku</button>
@@ -222,7 +221,7 @@
         <!-- Tab: Preise -->
          <div class="tab-content" id="preise" style="grid-column: 1 / -1;">
             <div style="margin-bottom:8px;color:#555;font-size:13px;">
-                            Beträge werden nach Änderung und Bestätigung über Enter direkt übernommen. Kein Speicher nöitg
+                            Beträge werden nach Änderung und Bestätigung über Enter direkt übernommen. Kein Speicher nötig
                         </div>
             <table class="table">
                 <thead>

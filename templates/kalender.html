@@ -1,14 +1,9 @@
 {% extends "base.html" %}
+{% block title %}psyDB – Kalender{% endblock %}
 {% block page %}
-<!DOCTYPE html>
-<html>
-<head>
-    <meta charset="UTF-8">
 
-
-
-    <script src="{{ url_for('static', filename='js/index.global.min.js') }}"></script>
-    <style>
+<script src="{{ url_for('static', filename='js/index.global.min.js') }}"></script>
+<style>
         #eventPopup {
             display: none;
             position: absolute;
@@ -26,8 +21,6 @@
             margin-right: 5px;
         }
     </style>
-</head>
-<body>
     
     <div class="button-row" style="display:flex; justify-content:flex-end; align-items:center; gap:12px; position:relative;">
         <div style="display:flex; align-items:center; gap:6px; position:absolute; left:50%; transform:translateX(-50%);">
@@ -45,9 +38,6 @@
     <div id="calendar"></div>
 
     
-</body>
-</html>
-
 {% endblock %}
 
 {% block scripts %}

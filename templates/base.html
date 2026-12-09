@@ -4,8 +4,9 @@
 
 <head>
     <meta charset="utf-8">
-    <title>psyDB</title>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <title>{% block title %}psyDB{% endblock %}</title>
+    <link rel="icon" type="image/x-icon" href="/psyDB.ico?v=20261209-3">
+    <link rel="shortcut icon" type="image/x-icon" href="/psyDB.ico?v=20261209-3">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/table-buttons.css') }}">
 </head>
@@ -46,7 +47,7 @@
 <script>
     window.PSYDB_SESSION_TIMEOUT_MS = 10 * 60 * 1000;
     window.PSYDB_UNLOCK_URL = "{{ url_for('unlock') }}";
-    window.PSYDB_ACTIVITY_ENDPOINT  "{{ url_for('record_activity') }}";
+    window.PSYDB_ACTIVITY_ENDPOINT = "{{ url_for('record_activity') }}";
 </script>
 <script src="{{ url_for('static', filename='js/session_guard.js') }}"></script>
 
