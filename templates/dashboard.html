@@ -6,12 +6,37 @@
         <div style="display: flex; align-items: center; gap: 16px;">
             <h1>Übersicht</h1>
             <button id="praxiskalenderButton" class="table-btn" title="Praxiskalender synchronisieren" style="font-size: 1.2em; padding: 0.2em 0.2em;">🛋️📅 🔁</button>
+            <button id="stundeninfoButton" class="table-btn" title="Stundeninfo versenden" style="font-size: 1em; padding: 0.35em 0.7em;">Stundeninfo versenden</button>
 
         <script src="{{ url_for('static', filename='js/dashboard_kalender_button.js') }}"></script>
         </div>
         <!-- Logo rechts oben -->
         <img id="dashboardLogo" src="" alt="Logo" style="max-width: 150px; max-height: 80px; display: none;">
 
+    </div>
+
+    <div id="stundeninfoPanel" class="stundeninfo-panel" style="display: none;">
+        <div class="stundeninfo-headline">Benachrichtigung für wieviel Tage in der Zukunft</div>
+        <div class="stundeninfo-controls">
+            <div class="stundeninfo-day-buttons" id="stundeninfoDayButtons">
+                <button type="button" class="table-btn stundeninfo-day-btn" data-days="1">1</button>
+                <button type="button" class="table-btn stundeninfo-day-btn" data-days="2">2</button>
+                <button type="button" class="table-btn stundeninfo-day-btn" data-days="3">3</button>
+                <button type="button" class="table-btn stundeninfo-day-btn" data-days="4">4</button>
+                <button type="button" class="table-btn stundeninfo-day-btn" data-days="5">5</button>
+                <button type="button" class="table-btn stundeninfo-day-btn" data-days="6">6</button>
+                <button type="button" class="table-btn stundeninfo-day-btn" data-days="7">7</button>
+            </div>
+            <input id="stundeninfoDaysInput" type="number" min="1" max="365" step="1" value="1" class="stundeninfo-days-input">
+        </div>
+
+        <div id="stundeninfoStatus" class="stundeninfo-status"></div>
+
+        <div id="stundeninfoListe" class="stundeninfo-list"></div>
+
+        <div class="stundeninfo-actions">
+            <button id="stundeninfoSendButton" class="table-btn" type="button" title="Erinnerungen senden">✉️ Senden</button>
+        </div>
     </div>
         
       
@@ -193,6 +218,99 @@
 .dashboard-card li {
     padding: 5px 0;
     border-bottom: 1px solid #eee;
+}
+
+.stundeninfo-panel {
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    background: #f7fbff;
+    padding: 14px;
+    margin-bottom: 18px;
+}
+
+.stundeninfo-headline {
+    font-weight: 600;
+    margin-bottom: 8px;
+    color: #23395d;
+}
+
+.stundeninfo-controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.stundeninfo-day-buttons {
+    display: flex;
+    gap: 8px;
+}
+
+.stundeninfo-day-btn.active {
+    background: #2f6feb;
+    color: #fff;
+    border-color: #2f6feb;
+}
+
+.stundeninfo-days-input {
+    width: 90px;
+    padding: 8px;
+    border: 1px solid #c8d3e1;
+    border-radius: 6px;
+    font-size: 0.95rem;
+}
+
+.stundeninfo-status {
+    margin-top: 10px;
+    color: #666;
+    font-size: 0.95rem;
+}
+
+.stundeninfo-list {
+    margin-top: 10px;
+    max-height: 280px;
+    overflow-y: auto;
+    border: 1px solid #e8ecf1;
+    border-radius: 6px;
+    background: #fff;
+}
+
+.stundeninfo-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    border-bottom: 1px solid #f0f3f6;
+}
+
+.stundeninfo-item:last-child {
+    border-bottom: none;
+}
+
+.stundeninfo-item-main {
+    font-size: 0.95rem;
+    color: #223;
+}
+
+.stundeninfo-item-sub {
+    font-size: 0.86rem;
+    color: #667;
+}
+
+.stundeninfo-actions {
+    margin-top: 12px;
+    display: flex;
+    justify-content: flex-end;
+}
+
+@media (max-width: 700px) {
+    .stundeninfo-actions {
+        justify-content: stretch;
+    }
+
+    .stundeninfo-actions .table-btn {
+        width: 100%;
+    }
 }
 </style>
 

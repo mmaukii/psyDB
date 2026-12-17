@@ -2,15 +2,53 @@
 
 from flask import Blueprint, request, jsonify
 from database import db
-from datetime import datetime, timezone
+from datetime import datetime, timezone, date, timedelta
 from models import Termin, Kunde, TermineRechnung, Gruppentermin, Gruppe, Rechnung, GruppenKunde
 from routes.kalender_routes import push_termin
 from sqlalchemy import desc, asc, and_, func
+import subprocess
+import sys
+from urllib.parse import quote
 
 
 
 
 termine_bp = Blueprint("termine", __name__)
+
+
+def _is_not_cancelled_filter():
+    return (
+        (Termin.abgesagt.is_(None))
+        | (Termin.abgesagt == "")
+        | (Termin.abgesagt == "0")
+        | (Termin.abgesagt == 0)
+    )
+
+
+def _format_date_ddmmyyyy(iso_date):
+    try:
+        dt = datetime.strptime(iso_date, "%Y-%m-%d")
+        return dt.strftime("%d.%m.%Y")
+    except Exception:
+        return str(iso_date or "")
+
+
+def _open_mail_client(recipient, subject, body):
+    recipient = (recipient or "").strip()
+    if not recipient:
+        return False
+
+    mailto = f"mailto:{quote(recipient)}?subject={quote(subject)}&body={quote(body)}"
+    try:
+        if sys.platform.startswith("darwin"):
+            subprocess.Popen(["open", mailto])
+        elif sys.platform.startswith("win"):
+            subprocess.Popen(["cmd", "/c", "start", "", mailto])
+        else:
+            subprocess.Popen(["xdg-open", mailto])
+        return True
+    except Exception:
+        return False
 
 # --- Alle Termine die nicht nur offline gelöscht wurden ---
 @termine_bp.get("/termine")
@@ -332,6 +370,118 @@ def get_termine_nicht_in_rechnung_nicht_abgesagt_kunde_aktiv():
         }
         for r in result
     ])
+
+
+@termine_bp.get("/termine/erinnerungen/vorschau")
+def get_termine_erinnerungsvorschau():
+    try:
+        tage = int(request.args.get("tage", "1"))
+    except (TypeError, ValueError):
+        tage = 1
+
+    tage = max(1, min(365, tage))
+    heute = date.today()
+    ende = heute + timedelta(days=tage - 1)
+
+    result = (
+        db.session.query(
+            Termin.id,
+            Termin.datum,
+            Termin.startzeit,
+            Termin.endzeit,
+            Kunde.vorname,
+            Kunde.nachname,
+            Kunde.kuerzel,
+            Kunde.email,
+        )
+        .join(Kunde, Termin.kunde_id == Kunde.id)
+        .filter(Termin.nur_offline_geloescht == 0)
+        .filter(Kunde.aktiv == 1)
+        .filter(_is_not_cancelled_filter())
+        .filter(Termin.datum >= heute.isoformat())
+        .filter(Termin.datum <= ende.isoformat())
+        .order_by(asc(Termin.datum), asc(Termin.startzeit))
+        .all()
+    )
+
+    termine = []
+    for r in result:
+        vorname = (r.vorname or "").strip()
+        nachname = (r.nachname or "").strip()
+        name = f"{vorname} {nachname}".strip() or (r.kuerzel or "")
+        termine.append({
+            "id": r.id,
+            "datum": r.datum,
+            "datum_anzeige": _format_date_ddmmyyyy(r.datum),
+            "startzeit": r.startzeit or "",
+            "endzeit": r.endzeit or "",
+            "name": name,
+            "kuerzel": r.kuerzel or "",
+            "email": (r.email or "").strip(),
+            "selected": True,
+        })
+
+    return jsonify({"tage": tage, "termine": termine})
+
+
+@termine_bp.post("/termine/erinnerungen/versenden")
+def sende_termin_erinnerungen():
+    data = request.get_json(silent=True) or {}
+    termin_ids = data.get("termin_ids") or []
+
+    if not isinstance(termin_ids, list) or not termin_ids:
+        return jsonify({"error": "Keine Termine ausgewählt."}), 400
+
+    try:
+        termin_ids = [int(x) for x in termin_ids]
+    except (TypeError, ValueError):
+        return jsonify({"error": "Ungültige Termin-IDs."}), 400
+
+    termine = (
+        db.session.query(
+            Termin.id,
+            Termin.datum,
+            Termin.startzeit,
+            Kunde.email,
+        )
+        .join(Kunde, Termin.kunde_id == Kunde.id)
+        .filter(Termin.id.in_(termin_ids))
+        .filter(Termin.nur_offline_geloescht == 0)
+        .filter(_is_not_cancelled_filter())
+        .all()
+    )
+
+    sent = 0
+    missing_mail = []
+    open_failed = []
+
+    for t in termine:
+        email = (t.email or "").strip()
+        if not email:
+            missing_mail.append(t.id)
+            continue
+
+        datum_anzeige = _format_date_ddmmyyyy(t.datum)
+        startzeit = (t.startzeit or "").strip()
+        subject = f"Terminerinnerung {datum_anzeige} {startzeit}".strip()
+        body = (
+            "Guten Tag!\n\n"
+            f"Dies ist ein automatisches Erinnerungsmail bezüglich ihres Termin am {datum_anzeige} um {startzeit}.\n\n"
+        )
+
+        if _open_mail_client(email, subject, body):
+            sent += 1
+        else:
+            open_failed.append(t.id)
+
+    return jsonify({
+        "ok": True,
+        "gesendet": sent,
+        "ohne_email": missing_mail,
+        "fehler": open_failed,
+        "angefragt": len(termin_ids),
+        "gefunden": len(termine),
+    })
 
 # --- Termine mit aktivem Kunden,  abgesagt und nicht abgesagte und nicht in Rechnung ---
 @termine_bp.get("/termine/aktive-kunde-nicht-in-rechnung")
