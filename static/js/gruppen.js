@@ -624,17 +624,18 @@ async function reloadGruppentermineAnwesenheit(gruppeId) {
 
                 // Buttons je nach Status anzeigen
                 const hatTermine = alleTermine.some(t => t.gruppentermin_id === st.id);
+                const darfDirektBearbeiten = !!st.offene_gruppe || !hatTermine;
                 let buttons = "";
                 if (st.entfallen) {
                     buttons = `<button class="restoreBtnTermineProGruppe table-btn" data-id="${st.id}" title="Termin wiederherstellen">📅↩️</button>`;
                     buttons += `<button class="deleteBtnTermineProGruppe table-btn" data-id="${st.id}" title="Datensatz löschen">🗑️</button>`;
                     buttons += dokuButton;
                 } else {
-                    if (!hatTermine) {
+                    if (darfDirektBearbeiten) {
                         buttons += `<button class="editBtnTermineProGruppe table-btn" data-id="${st.id}" title="Datensatz editieren">🛠️</button>`;
                     }
                     buttons += dokuButton;
-                    if (!hatTermine) {
+                    if (darfDirektBearbeiten) {
                         buttons += `<button class="absageBtnGruppe table-btn" data-id="${st.id}" title="Ereignis absagen">🚫</button>`;
                         buttons += `<button class="deleteBtnTermineProGruppe table-btn" data-id="${st.id}" title="Datensatz löschen">🗑️</button>`;
                     }
