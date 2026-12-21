@@ -55,8 +55,11 @@ function updateOffeneGruppeUI() {
     }
 }
 
-reloadGruppenTabelle();
-updateOffeneGruppeUI();
+document.addEventListener("DOMContentLoaded", async () => {
+    await loadTherapieformenGruppen();
+    await reloadGruppenTabelle();
+    updateOffeneGruppeUI();
+});
 
 if (gruppenSaveBtn && form) {
     gruppenSaveBtn.addEventListener("click", (e) => {
@@ -1630,7 +1633,7 @@ function showToast(text = "Gespeichert!", duration = 2000, type = "info") {
 }
 
 // Dynamische Befüllung des Therapieform-Auswahlfelds aus Leistungen (nur gruppe==1)
-document.addEventListener("DOMContentLoaded", async function() {
+async function loadTherapieformenGruppen() {
     const select = document.getElementById("therapieform");
     if (!select) return;
     try {
@@ -1652,4 +1655,4 @@ document.addEventListener("DOMContentLoaded", async function() {
         opt.textContent = "(Leistungen nicht ladbar)";
         select.appendChild(opt);
     }
-});
+}
