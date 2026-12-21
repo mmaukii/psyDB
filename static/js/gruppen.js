@@ -575,7 +575,7 @@ async function reloadGruppentermineAnwesenheit(gruppeId) {
                         <td class="actions">
                             ${st.offene_gruppe ? `<button class="table-btn" onclick="window.sendMailOffeneGruppeTermin && window.sendMailOffeneGruppeTermin(this, ${st.id})" title="Mail an ausgewählte Teilnehmer" style="font-size: 18px; line-height: 1;">📧</button>` : ""}
                             <button class="refresh-btn table-btn" onclick="aktualisiereTermin(this, ${st.id}, '${st.datum}')" title="Speichern der Anwesenheit">
-                                🔁
+                                💾
                             </button>
                         </td>
                     </tr>
