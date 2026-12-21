@@ -201,24 +201,28 @@ def get_gruppentermine(gruppe_id):
             result = []
             for gs in termine:
 
-                # Teilnehmer: alle Kunden, die in GruppenKunde dieser Gruppe zugeordnet sind, mit Kürzel
+                # Teilnehmer je nach Gruppentyp:
+                # - normale Gruppe: feste GruppenKunde-Zuordnungen
+                # - offene Gruppe: alle aktiven Kunden
                 teilnehmer = []
-                gruppenkunden = GruppenKunde.query.filter_by(gruppe_id=gs.gruppe_id).all()
                 kunden = Kunde.query.all()
-                # for k in gruppenkunden:
-                #      print(k.__dict__)
-                # for k in kunden:
-                #     print(k.__dict__)
                 kunden_ids = [k.id for k in kunden]
                 kunden_map = {k.id: k.kuerzel for k in kunden}
+                aktive_kunden_ids = {k.id for k in kunden if getattr(k, "aktiv", 0) == 1}
+                is_offene_gruppe = getattr(gs.gruppe, "offene_gruppe", 0) == 1
 
-
-                for gk in gruppenkunden:
-                    if gk.kunde_id in kunden_ids:
-                        teilnehmer.append({
-                            "kunde_id": gk.kunde_id,
-                            "kuerzel": kunden_map[gk.kunde_id]
-                        })
+                if is_offene_gruppe:
+                    # Bei offenen Gruppen werden Teilnehmer pro Termin individuell gesetzt.
+                    # Deshalb hier NICHT alle aktiven Kunden vorab einblenden.
+                    pass
+                else:
+                    gruppenkunden = GruppenKunde.query.filter_by(gruppe_id=gs.gruppe_id).all()
+                    for gk in gruppenkunden:
+                        if gk.kunde_id in kunden_ids:
+                            teilnehmer.append({
+                                "kunde_id": gk.kunde_id,
+                                "kuerzel": kunden_map[gk.kunde_id]
+                            })
 
                 # Zusätzlich: alle Termine mit gleichem gruppentermin_id (gs.id)
                 termine = Termin.query.filter_by(gruppentermin_id=gs.id).all()
@@ -230,6 +234,8 @@ def get_gruppentermine(gruppe_id):
                             "kuerzel": kunden_map[t.kunde_id]
                         })
                         vorhandene_ids.add(t.kunde_id)
+
+                teilnehmer.sort(key=lambda t: (t.get("kuerzel") or "").lower())
 
                 
 
@@ -248,6 +254,7 @@ def get_gruppentermine(gruppe_id):
                     "doku": gs.doku,
                     "pers_doku": gs.pers_doku,
                     "teilnehmer": teilnehmer,  # hier die Liste der Teilnehmer
+                    "offene_gruppe": is_offene_gruppe,
                     "therapieform": gs.therapieform,
                     "ust": gs.gruppe.ust
                 })

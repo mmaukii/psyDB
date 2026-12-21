@@ -12,6 +12,7 @@ class Gruppe(db.Model):
     rechnungstext = db.Column(db.String)
     doku = db.Column(EncryptedString)
     aktiv = db.Column(db.Integer, nullable=False, default=1)
+    offene_gruppe = db.Column(db.Integer, nullable=False, default=0)
     timestamp = db.Column(db.String)
     changestamp = db.Column(db.String)
     therapieform = db.Column(db.Integer, nullable=False)  # 4=Gruppentherapie, 6=Gruppensupervision, 8=Gruppenselbsterfahrung
@@ -34,6 +35,7 @@ class Gruppe(db.Model):
             "rechnungstext": self.rechnungstext,
             "doku": self.doku,
             "aktiv": self.aktiv,
+            "offene_gruppe": self.offene_gruppe,
             "therapieform": self.therapieform,
             "ust": self.ust,
         }

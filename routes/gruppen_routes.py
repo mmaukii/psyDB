@@ -18,6 +18,7 @@ def get_all_gruppen():
         "rechnungstext": g.rechnungstext,
         "doku": g.doku,
         "aktiv": g.aktiv,
+        "offene_gruppe": getattr(g, "offene_gruppe", 0),
         "therapieform": getattr(g, "therapieform", None),
         "ust": getattr(g, "ust", None)
     } for g in gruppen])
@@ -35,6 +36,7 @@ def get_gruppe(id):
         "rechnungstext": g.rechnungstext,
         "doku": g.doku,
         "aktiv": g.aktiv,
+        "offene_gruppe": getattr(g, "offene_gruppe", 0),
         "therapieform": getattr(g, "therapieform", None),
         "ust": getattr(g, "ust", None)
     })
@@ -52,6 +54,7 @@ def get_aktive_gruppen():
         "rechnungstext": g.rechnungstext,
         "doku": g.doku,
         "aktiv": g.aktiv,
+        "offene_gruppe": getattr(g, "offene_gruppe", 0),
         "therapieform": g.therapieform,
         "ust": g.ust
     } for g in gruppen])
@@ -69,6 +72,7 @@ def get_inaktive_gruppen():
         "rechnungstext": g.rechnungstext,
         "doku": g.doku,
         "aktiv": g.aktiv,
+        "offene_gruppe": getattr(g, "offene_gruppe", 0),
         "therapieform": getattr(g, "therapieform", None),
         "ust": getattr(g, "ust", None)
     } for g in gruppen])    
@@ -89,6 +93,9 @@ def add_gruppe():
     aktiv = data.get("aktiv")
     if aktiv is None:
         aktiv = 1
+    offene_gruppe = data.get("offene_gruppe")
+    if offene_gruppe is None:
+        offene_gruppe = 0
     g = Gruppe(
         gruppenname=data["gruppenname"],
         standardbetrag=data.get("standardbetrag"),
@@ -97,6 +104,7 @@ def add_gruppe():
         rechnungstext=data.get("rechnungstext"),
         doku=data.get("doku"),
         aktiv=aktiv,
+        offene_gruppe=offene_gruppe,
         therapieform=data["therapieform"],
         ust=ust,
         timestamp=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
@@ -119,6 +127,8 @@ def update_gruppe(id):
             setattr(g, field, data[field])
     if "aktiv" in data:
         g.aktiv = data["aktiv"] if data["aktiv"] is not None else 1
+    if "offene_gruppe" in data:
+        g.offene_gruppe = data["offene_gruppe"] if data["offene_gruppe"] is not None else 0
     if "therapieform" in data:
         if data["therapieform"] is None:
             return jsonify({"success": False, "error": "therapieform ist erforderlich"}), 400

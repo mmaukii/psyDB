@@ -246,11 +246,36 @@ def migrate_kunden_add_tel_if_needed():
     finally:
         conn.close()
 
+
+def migrate_gruppen_add_offene_gruppe_if_needed():
+    """Ergaenzt gruppen.offene_gruppe (0/1), falls die Spalte in einer bestehenden DB noch fehlt."""
+    conn = sqlite3.connect(DB_FILE)
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='gruppen'")
+        if not cur.fetchone():
+            return
+
+        cur.execute("PRAGMA table_info(gruppen)")
+        columns = cur.fetchall()
+        has_offene_gruppe = any(col[1] == "offene_gruppe" for col in columns)
+        if has_offene_gruppe:
+            return
+
+        cur.execute("ALTER TABLE gruppen ADD COLUMN offene_gruppe INTEGER NOT NULL DEFAULT 0")
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
 with app.app_context():
     db.create_all()
     migrate_rechnungsnr_to_text_if_needed()
     migrate_leistungen_add_ust_if_needed()
     migrate_kunden_add_tel_if_needed()
+    migrate_gruppen_add_offene_gruppe_if_needed()
     # Initiale Programmvariablen einfügen, falls nicht vorhanden
     from models import Programmvariable
     from models import Standort

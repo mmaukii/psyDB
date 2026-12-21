@@ -113,6 +113,13 @@
                 </label>
             </div>
 
+            <div class="field" style="grid-column: span 1;">
+                <label>
+                    <input type="checkbox" name="offene_gruppe" id="offene_gruppe" value="1">
+                    Offene Gruppe (ohne feste Teilnehmer)
+                </label>
+            </div>
+
             <div class="field"style="grid-column: span 1;">
                    <label>
                        <input type="checkbox" name="ust" id="ust" value="1" >
@@ -144,7 +151,7 @@
         <div id="kundenAuswahl" class="multi-container"
             style="display: none; grid-column: 4; align-self: start; max-width: 260px;">
             
-            <label>Teilnehmer:</label>
+            <label id="kundenAuswahlLabel">Teilnehmer:</label>
             <div id="selectedKunden" style="overflow-x: hidden;"></div>
             <input id="searchKundefuergruppe" type="text" placeholder="Teilnehmer suchen...">
             <div id="list"

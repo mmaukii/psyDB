@@ -5,6 +5,7 @@ const gruppenDokuText = document.getElementById("gruppenDokuText");
 const gruppenDokuSaveBtn = document.getElementById("gruppenDokuSaveBtn");
 const mailGruppeBtn = document.getElementById("mailGruppeBtn");
 const gruppenSaveBtn = document.querySelector('button[type="submit"][form="gruppenForm"]');
+const offeneGruppeCheckbox = document.getElementById("offene_gruppe");
 
 function getMissingRequiredFieldNames(formElement) {
     if (!formElement) return [];
@@ -19,6 +20,32 @@ function getMissingRequiredFieldNames(formElement) {
                 .replace(/:$/g, "")
                 .trim();
         });
+}
+
+function isOffeneGruppeAktiv() {
+    return !!(offeneGruppeCheckbox && offeneGruppeCheckbox.checked);
+}
+
+function updateOffeneGruppeUI() {
+    const kundenAuswahlLabel = document.getElementById("kundenAuswahlLabel");
+    const isOffen = isOffeneGruppeAktiv();
+
+    if (kundenAuswahlLabel) {
+        kundenAuswahlLabel.textContent = isOffen
+            ? "Teilnehmer: (bei offenen Gruppen im Termin auswählbar)"
+            : "Teilnehmer:";
+    }
+
+    if (searchInput) {
+        searchInput.disabled = isOffen;
+        if (isOffen) searchInput.value = "";
+    }
+    if (listDiv) {
+        listDiv.style.display = isOffen ? "none" : "block";
+    }
+    if (selectedDiv && isOffen) {
+        selectedDiv.innerHTML = "<div style='color:#666;'>Keine feste Teilnehmerliste für offene Gruppen</div>";
+    }
 }
 
 reloadGruppenTabelle();
@@ -120,8 +147,11 @@ function activateRowEvents() {
             }
             document.getElementById("rechnungstext").value = row.dataset.rechnungstext;
             document.getElementById("aktiv").checked = row.dataset.aktiv === "1" || row.dataset.aktiv === "true";
+            document.getElementById("offene_gruppe").checked = row.dataset.offene_gruppe === "1" || row.dataset.offene_gruppe === "true";
             document.getElementById("therapieform").value = row.dataset.therapieform || "";
             document.getElementById("ust").checked = row.dataset.ust === "1" || row.dataset.ust === "true";
+
+            updateOffeneGruppeUI();
 
             
 
@@ -185,6 +215,154 @@ function sortiereGruppentermine(termine) {
     return termineSorted;
 }
 
+function normalizeSearchText(value) {
+    return (value || "").toString().toLowerCase().trim();
+}
+
+function formatKundeLabel(kunde) {
+    const kuerzel = (kunde.kuerzel || "").trim();
+    const name = `${(kunde.vorname || "").trim()} ${(kunde.nachname || "").trim()}`.trim();
+    if (kuerzel && name) return `${kuerzel} - ${name}`;
+    if (kuerzel) return kuerzel;
+    if (name) return name;
+    return `Kunde ${kunde.id}`;
+}
+
+function bindAnwesenheitTagToggle(tag) {
+    if (!tag || tag.classList.contains("disabled") || tag.dataset.toggleBound === "1") return;
+    tag.addEventListener("click", () => {
+        const row = tag.closest("tr[data-offene-gruppe]");
+        const istOffeneGruppe = row && row.dataset.offeneGruppe === "1";
+
+        if (istOffeneGruppe) {
+            // Bei offenen Gruppen Teilnehmer direkt entfernen, wenn sie erneut angeklickt werden.
+            tag.remove();
+            return;
+        }
+
+        tag.classList.toggle("selected");
+    });
+    tag.dataset.toggleBound = "1";
+}
+
+function setupOffeneGruppeSuche(aktiveKunden) {
+    const rows = document.querySelectorAll("#termineProGruppeAnwesenheitsListe tr[data-offene-gruppe='1']");
+
+    rows.forEach(row => {
+        const input = row.querySelector(".offene-gruppe-kunde-suche");
+        const trefferBox = row.querySelector(".offene-gruppe-suche-treffer");
+        const tagsContainer = row.querySelector(".anwesenheit-container");
+        if (!input || !trefferBox || !tagsContainer) return;
+
+        const addKundeTag = (kundeId, kuerzel, label) => {
+            if (!kundeId || tagsContainer.querySelector(`.anwesenheit-tag[data-kunden-id='${kundeId}']`)) return false;
+
+            const tag = document.createElement("div");
+            tag.className = "anwesenheit-tag selected";
+            tag.dataset.kundenId = kundeId;
+            tag.title = label;
+            tag.textContent = kuerzel || label;
+            tagsContainer.appendChild(tag);
+            bindAnwesenheitTagToggle(tag);
+
+            input.value = "";
+            trefferBox.innerHTML = "";
+            trefferBox.style.display = "none";
+            input.focus();
+            return true;
+        };
+
+        const renderTreffer = () => {
+            const query = normalizeSearchText(input.value);
+            if (!query) {
+                trefferBox.innerHTML = "";
+                trefferBox.style.display = "none";
+                return;
+            }
+
+            const vorhandeneIds = new Set(
+                Array.from(tagsContainer.querySelectorAll(".anwesenheit-tag")).map(el => String(el.dataset.kundenId))
+            );
+
+            const matches = aktiveKunden
+                .filter(k => !vorhandeneIds.has(String(k.id)))
+                .filter(k => {
+                    const haystack = normalizeSearchText(`${k.kuerzel || ""} ${(k.vorname || "")} ${(k.nachname || "")}`);
+                    return haystack.includes(query);
+                })
+                .slice(0, 8);
+
+            if (!matches.length) {
+                trefferBox.innerHTML = "<div style='padding:6px 8px;color:#666;font-size:12px;'>Keine Treffer</div>";
+                trefferBox.style.display = "block";
+                return;
+            }
+
+            trefferBox.innerHTML = "";
+            matches.forEach(k => {
+                const label = formatKundeLabel(k);
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "offene-gruppe-kunde-option";
+                btn.dataset.kundeId = String(k.id);
+                btn.dataset.kuerzel = (k.kuerzel || "").toString();
+                btn.style.display = "block";
+                btn.style.width = "100%";
+                btn.style.textAlign = "left";
+                btn.style.background = "#fff";
+                btn.style.border = "0";
+                btn.style.borderBottom = "1px solid #eee";
+                btn.style.padding = "6px 8px";
+                btn.style.cursor = "pointer";
+                btn.style.color = "#222";
+                btn.textContent = label;
+                trefferBox.appendChild(btn);
+            });
+            trefferBox.style.display = "block";
+        };
+
+        input.addEventListener("input", renderTreffer);
+        input.addEventListener("focus", renderTreffer);
+        input.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+                const first = trefferBox.querySelector(".offene-gruppe-kunde-option");
+                if (first) {
+                    e.preventDefault();
+                    first.click();
+                }
+            }
+        });
+        input.addEventListener("blur", () => {
+            window.setTimeout(() => {
+                trefferBox.innerHTML = "";
+                trefferBox.style.display = "none";
+            }, 220);
+        });
+
+        // Auswahl bereits bei mousedown verarbeiten, damit input-blur die Aktion nicht verschluckt.
+        trefferBox.addEventListener("mousedown", (e) => {
+            const btn = e.target.closest(".offene-gruppe-kunde-option");
+            if (!btn) return;
+            e.preventDefault();
+
+            const kundeId = btn.dataset.kundeId;
+            const kuerzel = btn.dataset.kuerzel || "";
+            const label = (btn.textContent || "").trim() || kuerzel || `Kunde ${kundeId}`;
+            addKundeTag(kundeId, kuerzel, label);
+        });
+
+        trefferBox.addEventListener("click", (e) => {
+            const btn = e.target.closest(".offene-gruppe-kunde-option");
+            if (!btn) return;
+
+            const kundeId = btn.dataset.kundeId;
+            const kuerzel = btn.dataset.kuerzel || "";
+            const label = (btn.textContent || "").trim() || kuerzel || `Kunde ${kundeId}`;
+            addKundeTag(kundeId, kuerzel, label);
+        });
+    });
+}
+
 //laden der Terminetabelle/
 async function reloadGruppentermineAnwesenheit(gruppeId) {
     // Termine laden
@@ -221,6 +399,14 @@ async function reloadGruppentermineAnwesenheit(gruppeId) {
         if (!kunden.ok) throw new Error("Fehler beim Laden aller Kunden");
         const alleKunden = await kunden.json(); // enthält gruppe_id + kunde_id
         console.log("alleKunden", alleKunden)
+
+        let aktiveKunden = [];
+        if (gruppentermine.some(st => !!st.offene_gruppe)) {
+            const aktiveKundenRes = await fetch("/api/kunden/aktiv");
+            if (aktiveKundenRes.ok) {
+                aktiveKunden = await aktiveKundenRes.json();
+            }
+        }
 
         // Sortierbare Spalten (wie bei Termine/Kunden)
         const columns = [
@@ -282,7 +468,7 @@ async function reloadGruppentermineAnwesenheit(gruppeId) {
                     // Kunden mit Rechnung für diesen Gruppentermin
                     const kundenMitRechnung = kundenMitRechnungMap[st.id] || new Set();
                     return `
-                    <tr data-id="${st.id}" class="${st.entfallen ? 'abgesagt' : ''}"
+                    <tr data-id="${st.id}" data-offene-gruppe="${st.offene_gruppe ? '1' : '0'}" class="${st.entfallen ? 'abgesagt' : ''}"
                         data-startzeit="${utcToLocalTime(st.datum, st.startzeit)}" 
                         data-endzeit="${utcToLocalTime(st.datum, st.endzeit)}" 
                         data-betrag="${st.betrag}">
@@ -307,6 +493,12 @@ async function reloadGruppentermineAnwesenheit(gruppeId) {
                                     `;
                                 }).join('')}
                             </div>
+                            ${st.offene_gruppe ? `
+                                <div style="margin-top:6px;position:relative;max-width:380px;">
+                                    <input type="text" class="offene-gruppe-kunde-suche" placeholder="Teilnehmer hinzufügen (Name/Kürzel/Teil davon)" style="width:100%;box-sizing:border-box;">
+                                    <div class="offene-gruppe-suche-treffer" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:6;border:1px solid #ddd;background:#fff;max-height:220px;overflow:auto;box-shadow:0 6px 18px rgba(0,0,0,0.12);"></div>
+                                </div>
+                            ` : ""}
                         </td>
                         <td class="actions">
                             <button class="refresh-btn table-btn" onclick="aktualisiereTermin(this, ${st.id}, '${st.datum}')" title="Speichern der Anwesenheit">
@@ -389,12 +581,10 @@ async function reloadGruppentermineAnwesenheit(gruppeId) {
             // Event Listener für Toggle direkt nach Einfügen
             // Click-Events nur für nicht-disabled Tags
             termineProGruppeAnwesenheitsListe.querySelectorAll(".anwesenheit-tag").forEach(tag => {
-                if (!tag.classList.contains("disabled")) {
-                    tag.addEventListener("click", () => {
-                        tag.classList.toggle("selected"); // toggelt Auswahl
-                    });
-                }
+                bindAnwesenheitTagToggle(tag);
             });
+
+            setupOffeneGruppeSuche(aktiveKunden);
         }
        if (!kunden || kunden.length === 0) {
             BetragTeilnehmerListe.innerHTML = `<tr><td colspan="3">Keine Termine vorhanden.</td></tr>`;
@@ -790,11 +980,19 @@ async function aktualisiereTermin(button, termineId, datum) {
 
 // Nach dem Einfügen: Klick-Events auf Tags
 document.querySelectorAll('.anwesenheit-container .anwesenheit-tag').forEach(tag => {
-    tag.addEventListener('click', () => {
-        tag.classList.toggle('selected'); // toggelt Zustand
-        // Optional: hier könntest du z.B. eine API call machen oder Array aktualisieren
-    });
+    bindAnwesenheitTagToggle(tag);
 });
+
+if (offeneGruppeCheckbox) {
+    offeneGruppeCheckbox.addEventListener("change", () => {
+        if (offeneGruppeCheckbox.checked) {
+            selected = [];
+        }
+        renderSelected();
+        renderList();
+        updateOffeneGruppeUI();
+    });
+}
 
 //Bearbeitung ein und ausblenden
 //zeilen ein ausblenden
@@ -892,9 +1090,15 @@ document.getElementById("neuBtnGruppe").addEventListener("click", () => {
     document.getElementById("gruppenForm").reset();
     document.getElementById("gruppenForm_id").value = "";
     document.getElementById("aktiv").checked = true;
+    document.getElementById("offene_gruppe").checked = false;
     if (gruppenDokuText) {
         gruppenDokuText.value = "";
     }
+
+    selected = [];
+    renderSelected();
+    renderList();
+    updateOffeneGruppeUI();
 
     // Ausblendbaren Bereich einblenden
     setDetailsVisibility(true);
@@ -930,6 +1134,7 @@ document.getElementById("gruppenForm").addEventListener("submit", async (e) => {
     // Komma durch Punkt ersetzen, dann in Float konvertieren
     const standardbetrag = parseFloat(rawBetrag.replace(",", "."));
     const aktivValue = document.getElementById('aktiv').checked ? 1 : 0;
+    const offeneGruppeValue = document.getElementById('offene_gruppe').checked ? 1 : 0;
     const ustValue = document.getElementById('ust').checked ? 1 : 0;
 
     const id = document.getElementById("gruppenForm_id").value;
@@ -947,12 +1152,13 @@ document.getElementById("gruppenForm").addEventListener("submit", async (e) => {
         rechnungstext: document.getElementById("rechnungstext").value,
         therapieform: therapieform,
         ust: ustValue,
+        offene_gruppe: offeneGruppeValue,
         aktiv: aktivValue
     };
     console.log("Daten für Gruppe:", data);
 
     const kundenData = {
-        kunden_ids: selected.map(k => k.id)  // ausgewählte Kunden
+        kunden_ids: offeneGruppeValue === 1 ? [] : selected.map(k => k.id)
     };
 
     try {
@@ -1058,6 +1264,7 @@ async function reloadGruppenTabelle() {
             data-rechnungstext="${g.rechnungstext}"
             data-aktiv="${g.aktiv}"
             data-therapieform="${g.therapieform}"
+            data-offene_gruppe="${g.offene_gruppe}"
             data-ust="${g.ust}" 
             >
             <td>${g.gruppenkuerzel}</td>
@@ -1113,6 +1320,11 @@ async function loadKunden() {
 
 // Liste rendern mit Filter
 function renderList() {
+    if (isOffeneGruppeAktiv()) {
+        listDiv.innerHTML = "";
+        return;
+    }
+
     const filter = searchInput.value.toLowerCase().trim();
     listDiv.innerHTML = kunden
         .filter(k => !selected.some(s => s.id === k.id))
@@ -1130,6 +1342,11 @@ function renderList() {
 
 // Ausgewählte Kunden rendern
 function renderSelected() {
+    if (isOffeneGruppeAktiv()) {
+        selectedDiv.innerHTML = "<div style='color:#666;'>Keine feste Teilnehmerliste für offene Gruppen</div>";
+        return;
+    }
+
     selectedDiv.innerHTML = selected
         .map(k => `<div class="tag">${k.kuerzel} - ${k.nachname}<span onclick="removeItem(${k.id})">×</span></div>`)
         .join("");
@@ -1160,6 +1377,8 @@ async function loadSelectedKunden(gruppenId) {
     renderSelected();
     renderList();
 
+    if (isOffeneGruppeAktiv()) return;
+
     const res = await fetch(`/api/kunden/${gruppenId}/gruppe`);
     const kundenInGruppe = await res.json();
     if (!kundenInGruppe || kundenInGruppe.length === 0) return;
@@ -1172,6 +1391,7 @@ async function loadSelectedKunden(gruppenId) {
 // Initial Kunden laden
 document.addEventListener("DOMContentLoaded", async () => {
     await loadKunden();
+    updateOffeneGruppeUI();
 });
 
 

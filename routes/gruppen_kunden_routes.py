@@ -11,6 +11,10 @@ gruppenkunden_bp = Blueprint("gruppenkunden", __name__)
 # -------------------------------------------------
 @gruppenkunden_bp.get("/gruppen/<int:gruppe_id>/kunden")
 def get_kunden_einer_gruppe(gruppe_id):
+    gruppe = Gruppe.query.get_or_404(gruppe_id)
+    if getattr(gruppe, "offene_gruppe", 0) == 1:
+        return jsonify([])
+
     kunden = (
         db.session.query(
             Kunde.id,
@@ -40,6 +44,12 @@ def get_kunden_einer_gruppe(gruppe_id):
 # -------------------------------------------------
 @gruppenkunden_bp.put("/gruppen/<int:id>/kunden")
 def update_gruppen_kunden(id):
+    gruppe = Gruppe.query.get_or_404(id)
+    if getattr(gruppe, "offene_gruppe", 0) == 1:
+        GruppenKunde.query.filter_by(gruppe_id=id).delete(synchronize_session=False)
+        db.session.commit()
+        return jsonify({"success": True})
+
     data = request.get_json()
     neue_kunden_ids = set(data.get("kunden_ids", []))  # Kundenliste vom Frontend
 
@@ -68,6 +78,10 @@ def update_gruppen_kunden(id):
 # -------------------------------------------------
 @gruppenkunden_bp.post("/gruppen/<int:gruppe_id>/kunden")
 def add_kunde_zu_gruppe(gruppe_id):
+    gruppe = Gruppe.query.get_or_404(gruppe_id)
+    if getattr(gruppe, "offene_gruppe", 0) == 1:
+        return jsonify({"success": False, "error": "Offene Gruppen erlauben keine festen Teilnehmer."}), 400
+
     data = request.get_json()
 
     gk = GruppenKunde(
@@ -88,6 +102,10 @@ def add_kunde_zu_gruppe(gruppe_id):
 # -------------------------------------------------
 @gruppenkunden_bp.put("/gruppen/<int:gruppe_id>/kunden/<int:kunde_id>")
 def update_kunde_in_gruppe(gruppe_id, kunde_id):
+    gruppe = Gruppe.query.get_or_404(gruppe_id)
+    if getattr(gruppe, "offene_gruppe", 0) == 1:
+        return jsonify({"success": False, "error": "Offene Gruppen haben keine festen Teilnehmerpreise."}), 400
+
     gk = GruppenKunde.query.filter_by(
         gruppe_id=gruppe_id,
         kunde_id=kunde_id
@@ -108,6 +126,10 @@ def update_kunde_in_gruppe(gruppe_id, kunde_id):
 # -------------------------------------------------
 @gruppenkunden_bp.delete("/gruppen/<int:gruppe_id>/kunden/<int:kunde_id>")
 def delete_kunde_aus_gruppe(gruppe_id, kunde_id):
+    gruppe = Gruppe.query.get_or_404(gruppe_id)
+    if getattr(gruppe, "offene_gruppe", 0) == 1:
+        return jsonify({"success": False, "error": "Offene Gruppen haben keine festen Teilnehmer."}), 400
+
     gk = GruppenKunde.query.filter_by(
         gruppe_id=gruppe_id,
         kunde_id=kunde_id
@@ -123,6 +145,14 @@ def delete_kunde_aus_gruppe(gruppe_id, kunde_id):
 # -------------------------------------------------
 @gruppenkunden_bp.get("/gruppen/<int:gruppe_id>/kunden/<int:kunde_id>/betrag")
 def get_betrag_eines_kunden(gruppe_id, kunde_id):
+    gruppe = Gruppe.query.get_or_404(gruppe_id)
+    if getattr(gruppe, "offene_gruppe", 0) == 1:
+        return jsonify({
+            "gruppe_id": gruppe_id,
+            "kunde_id": kunde_id,
+            "betrag": None
+        })
+
     gk = GruppenKunde.query.filter_by(
         gruppe_id=gruppe_id,
         kunde_id=kunde_id

@@ -552,6 +552,10 @@ def delete_kunde(id):
 # --- Kunden einer Gruppe ---
 @kunden_bp.get("/kunden/<int:gruppe_id>/gruppe")
 def get_kunden_einer_gruppe(gruppe_id):
+    gruppe = Gruppe.query.get_or_404(gruppe_id)
+    if getattr(gruppe, "offene_gruppe", 0) == 1:
+        return jsonify([])
+
     kunden = (
         db.session.query(
             Kunde.id,
