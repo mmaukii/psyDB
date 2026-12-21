@@ -29,6 +29,10 @@
                         data-gruppenkuerzel="{{ g['gruppenkuerzel'] }}"
                         data-doku="{{ g['doku'] }}"
                         data-rechnungstext="{{ g['rechnungstext'] }}"
+                        data-aktiv="{{ g['aktiv'] }}"
+                        data-offene_gruppe="{{ g.get('offene_gruppe', 0) }}"
+                        data-therapieform="{{ g.get('therapieform', '') }}"
+                        data-ust="{{ g.get('ust', 0) }}"
                         
                     >
                         <td>{{ g['gruppenkuerzel'] }}</td>

@@ -1129,10 +1129,24 @@ document.getElementById("loeschenBtnGruppe").addEventListener("click", async () 
 //Änderung speichern-Button
 document.getElementById("gruppenForm").addEventListener("submit", async (e) => {
     e.preventDefault();
+
+    const formEl = document.getElementById("gruppenForm");
+    const isDetailsVisible = gruppenBereich && gruppenBereich.style.display !== "none" && gruppenBereich.style.display !== "";
+    if (!isDetailsVisible) {
+        setDetailsVisibility(true);
+    }
+    if (formEl && !formEl.reportValidity()) {
+        showToast("Bitte Pflichtfelder ausfüllen", 3000, "warn");
+        return;
+    }
     
     const rawBetrag = document.getElementById("standardbetrag").value;
     // Komma durch Punkt ersetzen, dann in Float konvertieren
     const standardbetrag = parseFloat(rawBetrag.replace(",", "."));
+    if (isNaN(standardbetrag)) {
+        showToast("Standardbetrag ist ungültig", 3000, "warn");
+        return;
+    }
     const aktivValue = document.getElementById('aktiv').checked ? 1 : 0;
     const offeneGruppeValue = document.getElementById('offene_gruppe').checked ? 1 : 0;
     const ustValue = document.getElementById('ust').checked ? 1 : 0;
@@ -1164,18 +1178,26 @@ document.getElementById("gruppenForm").addEventListener("submit", async (e) => {
     try {
         if (id) {
             // 1️⃣ Gruppe anpassen
-            await fetch(`/api/gruppen/${id}`, {
+            const gruppeRes = await fetch(`/api/gruppen/${id}`, {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(data)
             });
+            const gruppeResult = await gruppeRes.json().catch(() => ({}));
+            if (!gruppeRes.ok || !gruppeResult.success) {
+                throw new Error(gruppeResult.error || `Fehler beim Speichern der Gruppe (${gruppeRes.status})`);
+            }
 
             // 2️⃣ Kunden anpassen
-            await fetch(`/api/gruppen/${id}/kunden`, {
+            const kundenRes = await fetch(`/api/gruppen/${id}/kunden`, {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(kundenData)
             });
+            const kundenResult = await kundenRes.json().catch(() => ({}));
+            if (!kundenRes.ok || (Object.prototype.hasOwnProperty.call(kundenResult, "success") && !kundenResult.success)) {
+                throw new Error(kundenResult.error || `Fehler beim Speichern der Teilnehmer (${kundenRes.status})`);
+            }
 
             showToast("Gespeichert");
         } else {
@@ -1186,14 +1208,21 @@ document.getElementById("gruppenForm").addEventListener("submit", async (e) => {
                 body: JSON.stringify(data)
             });
             const result = await response.json();
+            if (!response.ok || !result.success || !result.id) {
+                throw new Error(result.error || `Fehler beim Anlegen der Gruppe (${response.status})`);
+            }
             const newId = result.id;
 
             // Kunden zu neuer Gruppe hinzufügen
-            await fetch(`/api/gruppen/${newId}/kunden`, {
+            const kundenRes = await fetch(`/api/gruppen/${newId}/kunden`, {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(kundenData)
             });
+            const kundenResult = await kundenRes.json().catch(() => ({}));
+            if (!kundenRes.ok || (Object.prototype.hasOwnProperty.call(kundenResult, "success") && !kundenResult.success)) {
+                throw new Error(kundenResult.error || `Fehler beim Speichern der Teilnehmer (${kundenRes.status})`);
+            }
 
             document.getElementById("gruppenForm_id").value = newId;
             showToast("Neue Gruppe erstellt mit Kunden");
@@ -1202,7 +1231,7 @@ document.getElementById("gruppenForm").addEventListener("submit", async (e) => {
         await reloadGruppenTabelle();
     } catch (err) {
         console.error(err);
-        alert("❌ Fehler beim Speichern der Gruppe oder Kunden");
+        alert(`❌ Fehler beim Speichern: ${err.message || err}`);
     }
 });
 
