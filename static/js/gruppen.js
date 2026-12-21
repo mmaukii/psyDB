@@ -28,6 +28,9 @@ function isOffeneGruppeAktiv() {
 
 function updateOffeneGruppeUI() {
     const kundenAuswahlLabel = document.getElementById("kundenAuswahlLabel");
+    const searchInputEl = document.getElementById("searchKundefuergruppe");
+    const listDivEl = document.getElementById("list");
+    const selectedDivEl = document.getElementById("selectedKunden");
     const isOffen = isOffeneGruppeAktiv();
 
     if (kundenAuswahlLabel) {
@@ -36,19 +39,24 @@ function updateOffeneGruppeUI() {
             : "Teilnehmer:";
     }
 
-    if (searchInput) {
-        searchInput.disabled = isOffen;
-        if (isOffen) searchInput.value = "";
+    if (searchInputEl) {
+        searchInputEl.disabled = isOffen;
+        if (isOffen) searchInputEl.value = "";
     }
-    if (listDiv) {
-        listDiv.style.display = isOffen ? "none" : "block";
+    if (listDivEl) {
+        listDivEl.style.display = isOffen ? "none" : "block";
     }
-    if (selectedDiv && isOffen) {
-        selectedDiv.innerHTML = "<div style='color:#666;'>Keine feste Teilnehmerliste für offene Gruppen</div>";
+    if (selectedDivEl && isOffen) {
+        selectedDivEl.innerHTML = "<div style='color:#666;'>Keine feste Teilnehmerliste für offene Gruppen</div>";
+    }
+
+    if (mailGruppeBtn) {
+        mailGruppeBtn.style.display = isOffen ? "none" : "inline-block";
     }
 }
 
 reloadGruppenTabelle();
+updateOffeneGruppeUI();
 
 if (gruppenSaveBtn && form) {
     gruppenSaveBtn.addEventListener("click", (e) => {
@@ -363,6 +371,70 @@ function setupOffeneGruppeSuche(aktiveKunden) {
     });
 }
 
+window.sendMailOffeneGruppeTermin = async function (button, gruppenterminId) {
+    const row = button && button.closest ? button.closest("tr") : null;
+    if (!row) {
+        alert("Terminzeile nicht gefunden.");
+        return;
+    }
+
+    const selectedIds = Array.from(row.querySelectorAll(".anwesenheit-tag.selected"))
+        .map(tag => parseInt(tag.dataset.kundenId, 10))
+        .filter(id => !isNaN(id));
+
+    if (!selectedIds.length) {
+        alert("Keine Teilnehmer für diesen Termin ausgewählt.");
+        return;
+    }
+
+    try {
+        const kundenRes = await fetch("/api/kunden");
+        if (!kundenRes.ok) throw new Error("Kundendaten konnten nicht geladen werden");
+        const kunden = await kundenRes.json();
+
+        const selectedSet = new Set(selectedIds);
+        const empfaenger = kunden.filter(k => selectedSet.has(k.id));
+
+        const kundenMitEmail = empfaenger.filter(k => (k.email || "").trim().length > 0);
+        const kundenOhneEmail = empfaenger.filter(k => (k.email || "").trim().length === 0);
+        const emails = kundenMitEmail.map(k => (k.email || "").trim());
+
+        if (kundenOhneEmail.length > 0) {
+            const fehlende = kundenOhneEmail
+                .map(k => {
+                    const name = `${(k.vorname || "").trim()} ${(k.nachname || "").trim()}`.trim();
+                    return name || k.kuerzel || `Kunde ${k.id}`;
+                })
+                .join("\n");
+
+            alert(
+                "Mailversand für folgende Teilnehmer nicht möglich (keine E-Mail-Adresse hinterlegt):\n\n" +
+                fehlende +
+                "\n\nFür alle anderen Teilnehmer wird jetzt eine Sammelmail geöffnet."
+            );
+        }
+
+        if (emails.length === 0) {
+            alert("Keine E-Mail-Adressen bei den ausgewählten Teilnehmern gefunden.");
+            return;
+        }
+
+        const gruppenname = (document.getElementById("gruppenname")?.value || "").trim();
+        const datum = row.querySelector("th")?.textContent?.trim() || "";
+        const subject = `Info zum Gruppentermin ${gruppenname ? "- " + gruppenname + " " : ""}${datum}`.trim();
+        const body = `Hallo,\n\nhier eine Information zum Gruppentermin ${datum ? "am " + datum : ""}.`;
+
+        const mailto = `mailto:?bcc=${encodeURIComponent(emails.join(","))}` +
+            `&subject=${encodeURIComponent(subject)}` +
+            `&body=${encodeURIComponent(body)}`;
+
+        window.location.href = mailto;
+    } catch (err) {
+        console.error(err);
+        alert("Fehler beim Erstellen der E-Mail.");
+    }
+};
+
 //laden der Terminetabelle/
 async function reloadGruppentermineAnwesenheit(gruppeId) {
     // Termine laden
@@ -501,6 +573,7 @@ async function reloadGruppentermineAnwesenheit(gruppeId) {
                             ` : ""}
                         </td>
                         <td class="actions">
+                            ${st.offene_gruppe ? `<button class="table-btn" onclick="window.sendMailOffeneGruppeTermin && window.sendMailOffeneGruppeTermin(this, ${st.id})" title="Mail an ausgewählte Teilnehmer" style="font-size: 18px; line-height: 1;">📧</button>` : ""}
                             <button class="refresh-btn table-btn" onclick="aktualisiereTermin(this, ${st.id}, '${st.datum}')" title="Speichern der Anwesenheit">
                                 🔁
                             </button>
