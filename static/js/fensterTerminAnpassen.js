@@ -20,7 +20,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     document.getElementById("terminTherapieform").value = gruppe.therapieform;
                 }
                 // Beschreibung
-                if (gruppe.therapieform !== undefined && gruppe.therapieform !== null) {
+                const gruppenStandardtermintext = (gruppe.standardtermintext || "").toString().trim();
+                if (gruppenStandardtermintext) {
+                    document.getElementById("beschreibung").value = gruppenStandardtermintext;
+                } else if (gruppe.therapieform !== undefined && gruppe.therapieform !== null) {
                     const res1 = await fetch(`/api/leistungen/${gruppe.therapieform}`);
                     const leistung = await res1.json();
                     const beschreibung = leistung.bezeichnung + " á " + gruppe.dauer_min + " min";
@@ -94,11 +97,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 //Beschreibung
                 console.log("Lade Beschreibung basierend auf Therapieform:", kunde.therapieform);
-                const res1 = await fetch(`/api/leistungen/${kunde.therapieform}`);
-                const leistung = await res1.json();
-                beschreibung = leistung.bezeichnung +" á " + kunde.dauer_min + " min";
-                document.getElementById("beschreibung").value = beschreibung;
-                console.log("Automatisch befüllte Beschreibung:", beschreibung);
+                const kundenStandardtermintext = (kunde.standardtermintext || "").toString().trim();
+                if (kundenStandardtermintext) {
+                    document.getElementById("beschreibung").value = kundenStandardtermintext;
+                    console.log("Automatisch befüllte Beschreibung (Standardtermintext):", kundenStandardtermintext);
+                } else {
+                    const res1 = await fetch(`/api/leistungen/${kunde.therapieform}`);
+                    const leistung = await res1.json();
+                    const beschreibung = leistung.bezeichnung +" á " + kunde.dauer_min + " min";
+                    document.getElementById("beschreibung").value = beschreibung;
+                    console.log("Automatisch befüllte Beschreibung:", beschreibung);
+                }
 
 
                 // Dauer (für Endzeit)

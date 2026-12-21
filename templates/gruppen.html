@@ -27,6 +27,7 @@
                         data-standardbetrag="{{ g['standardbetrag'] }}"
                         data-dauer_min="{{ g['dauer_min'] }}"
                         data-gruppenkuerzel="{{ g['gruppenkuerzel'] }}"
+                        data-standardtermintext="{{ g.get('standardtermintext', '') }}"
                         data-doku="{{ g['doku'] }}"
                         data-rechnungstext="{{ g['rechnungstext'] }}"
                         data-aktiv="{{ g['aktiv'] }}"
@@ -140,6 +141,11 @@
 
 
             
+
+            <div class="field" style="grid-column: 1 / -1;">
+                <label for="standardtermintext">Standardtermintext:</label>
+                <input type="text" name="standardtermintext" id="standardtermintext" style="width: 100%; box-sizing: border-box;">
+            </div>
 
             <div class="field" style="grid-column: 1 / -1;">
                 <label for="rechnungstext">Rechnungstext:</label>

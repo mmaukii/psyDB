@@ -9,6 +9,7 @@ class Gruppe(db.Model):
     standardbetrag = db.Column(db.Float)
     dauer_min = db.Column(db.Integer)
     gruppenkuerzel = db.Column(db.String, nullable=False)
+    standardtermintext = db.Column(db.String)
     rechnungstext = db.Column(db.String)
     doku = db.Column(EncryptedString)
     aktiv = db.Column(db.Integer, nullable=False, default=1)
@@ -32,6 +33,7 @@ class Gruppe(db.Model):
             "standardbetrag": self.standardbetrag,
             "dauer_min": self.dauer_min,
             "gruppenkuerzel": self.gruppenkuerzel,
+            "standardtermintext": self.standardtermintext,
             "rechnungstext": self.rechnungstext,
             "doku": self.doku,
             "aktiv": self.aktiv,

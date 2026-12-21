@@ -24,6 +24,7 @@ class Kunde(db.Model):
     rechnungTextUntenVorgabe = db.Column(db.String)
     rechnungTextObenVorgabe = db.Column(db.String)
     doku = db.Column(EncryptedString)
+    standardtermintext = db.Column(EncryptedString)
 
     timestamp = db.Column(db.String)
     changestamp = db.Column(db.String)

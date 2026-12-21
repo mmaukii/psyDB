@@ -148,6 +148,7 @@ function activateRowEvents() {
             document.getElementById("gruppenForm_id").value = row.dataset.id; 
             document.getElementById("gruppenname").value = row.dataset.gruppenname;
             document.getElementById("gruppenkuerzel").value = row.dataset.gruppenkuerzel;
+            document.getElementById("standardtermintext").value = row.dataset.standardtermintext || "";
             document.getElementById("standardbetrag").value = row.dataset.standardbetrag;
             document.getElementById("dauer_min").value = row.dataset.dauer_min;
             if (gruppenDokuText) {
@@ -1234,6 +1235,7 @@ document.getElementById("gruppenForm").addEventListener("submit", async (e) => {
     const data = {
         gruppenname: document.getElementById("gruppenname").value,
         gruppenkuerzel: gruppenkuerzel,
+        standardtermintext: document.getElementById("standardtermintext").value,
         standardbetrag: standardbetrag,
         dauer_min: document.getElementById("dauer_min").value,
         doku: gruppenDokuText ? gruppenDokuText.value : "",
@@ -1363,6 +1365,7 @@ async function reloadGruppenTabelle() {
             data-standardbetrag="${standardbetragFormatted}"
             data-dauer_min="${g.dauer_min}"
             data-gruppenkuerzel="${g.gruppenkuerzel}"
+            data-standardtermintext="${g.standardtermintext || ""}"
             data-doku="${g.doku}"
             data-rechnungstext="${g.rechnungstext}"
             data-aktiv="${g.aktiv}"
@@ -1520,7 +1523,8 @@ neuTerminBtn.addEventListener("click", async () => {
     const leistung = await res1.json();
     console.log("Geladene Leistung für Einzeltherapie:", leistung);
     console.log("Geladene Gruppendaten für Termin:", termine);
-    beschreibung = leistung.bezeichnung +" á " + termine.dauer_min + " min";
+    const standardtermintext = (termine.standardtermintext || "").trim();
+    beschreibung = standardtermintext || (leistung.bezeichnung +" á " + termine.dauer_min + " min");
      
      openfensterTerminAnpassen({
                 stundensatz: termine.standardbetrag || "",

@@ -13,6 +13,7 @@ class Termin(db.Model):
     endzeit = db.Column(db.String)
 
     beschreibung = db.Column(db.String)
+    standardtermintext = db.Column(db.String)
     kommentar = db.Column(db.String)
 
     betrag = db.Column(db.Float, nullable=False)

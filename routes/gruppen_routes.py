@@ -15,6 +15,7 @@ def get_all_gruppen():
         "standardbetrag": g.standardbetrag,
         "dauer_min": g.dauer_min,
         "gruppenkuerzel": g.gruppenkuerzel,
+        "standardtermintext": g.standardtermintext,
         "rechnungstext": g.rechnungstext,
         "doku": g.doku,
         "aktiv": g.aktiv,
@@ -33,6 +34,7 @@ def get_gruppe(id):
         "standardbetrag": g.standardbetrag,
         "dauer_min": g.dauer_min,
         "gruppenkuerzel": g.gruppenkuerzel,
+        "standardtermintext": g.standardtermintext,
         "rechnungstext": g.rechnungstext,
         "doku": g.doku,
         "aktiv": g.aktiv,
@@ -51,6 +53,7 @@ def get_aktive_gruppen():
         "standardbetrag": g.standardbetrag,
         "dauer_min": g.dauer_min,
         "gruppenkuerzel": g.gruppenkuerzel,
+        "standardtermintext": g.standardtermintext,
         "rechnungstext": g.rechnungstext,
         "doku": g.doku,
         "aktiv": g.aktiv,
@@ -69,6 +72,7 @@ def get_inaktive_gruppen():
         "standardbetrag": g.standardbetrag,
         "dauer_min": g.dauer_min,
         "gruppenkuerzel": g.gruppenkuerzel,
+        "standardtermintext": g.standardtermintext,
         "rechnungstext": g.rechnungstext,
         "doku": g.doku,
         "aktiv": g.aktiv,
@@ -101,6 +105,7 @@ def add_gruppe():
         standardbetrag=data.get("standardbetrag"),
         dauer_min=data.get("dauer_min"),
         gruppenkuerzel=gruppenkuerzel,
+        standardtermintext=data.get("standardtermintext"),
         rechnungstext=data.get("rechnungstext"),
         doku=data.get("doku"),
         aktiv=aktiv,
@@ -122,7 +127,7 @@ def update_gruppe(id):
         if not data["gruppenkuerzel"]:
             return jsonify({"success": False, "error": "Gruppenkuerzel ist erforderlich"}), 400
     # Set and validate fields, enforce NOT NULL and defaults
-    for field in ["gruppenname", "standardbetrag", "dauer_min", "gruppenkuerzel", "rechnungstext", "doku"]:
+    for field in ["gruppenname", "standardbetrag", "dauer_min", "gruppenkuerzel", "standardtermintext", "rechnungstext", "doku"]:
         if field in data:
             setattr(g, field, data[field])
     if "aktiv" in data:

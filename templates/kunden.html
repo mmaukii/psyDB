@@ -34,6 +34,7 @@
 						data-therapieform="{{ k['therapieform'] }}"
 						data-gebdatum="{{ k['gebdatum'] }}"
 						data-ust="{{ k['ust'] }}"
+						data-standardtermintext="{{ k.get('standardtermintext', '') }}"
 						data-standort_id="{{ k['standort_id'] }}"
 						data-druckvorlage_id="{{ k['druckvorlage_id'] }}"
 						data-doku="{{ k['doku'] }}"
@@ -172,6 +173,10 @@
 				<div class="field"style="grid-column: span 2;">
 					<label for="dauer_min">Dauer(min):</label>
 					<input type="text" name="dauer_min" id="dauer_min">
+				</div>
+				<div class="field" style="grid-column: span 4;">
+					<label for="standardtermintext">Standardtermintext:</label>
+					<input type="text" name="standardtermintext" id="standardtermintext">
 				</div>
 				<div class="field" style="grid-column: span 2;">
 					<label for="standortKuerzel" style="font-weight:bold;">Standort:</label>

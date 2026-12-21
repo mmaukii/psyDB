@@ -340,6 +340,7 @@ kundentabelle.addEventListener("click", async (e) => {
     }
     form.stundensatz.value = row.dataset.stundensatz || "";
     form.dauer_min.value = row.dataset.dauer_min || "";
+    form.standardtermintext.value = row.dataset.standardtermintext || "";
     form.standortKuerzel.value = standortId;
     form.druckvorlageId.value = druckvorlageId;
     form.geschlecht.value = row.dataset.geschlecht || "";
@@ -1260,6 +1261,7 @@ async function reloadKundenTabelle() {
             data-tel="${k.tel || ''}"
             data-stundensatz="${stundensatzFormatted}"
             data-dauer_min="${k.dauer_min || ''}"
+            data-standardtermintext="${k.standardtermintext || ''}"
             data-kuerzel="${k.kuerzel}"
             data-geschlecht="${k.geschlecht}"
             data-therapieform="${k.therapieform}"
@@ -1395,7 +1397,8 @@ neuTerminBtn.addEventListener("click", async () => {
     const res1 = await fetch(`/api/leistungen/${1}`);
     const leistung = await res1.json();
     console.log("Geladene Leistung für Einzeltherapie:", leistung);
-    beschreibung = leistung.bezeichnung +" á " + kunde.dauer_min + " min";
+    const standardtermintext = (kunde.standardtermintext || "").trim();
+    beschreibung = standardtermintext || (leistung.bezeichnung +" á " + kunde.dauer_min + " min");
     
     
 
