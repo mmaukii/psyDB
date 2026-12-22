@@ -72,7 +72,7 @@
             style="
                 grid-column: 1 / span 3;
                 display: grid;
-                grid-template-columns: 1fr 1fr 1fr;
+                grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(220px, 260px);
                 gap: 12px 20px;
                 border: 1px solid #ccc;      /* Rahmen um den Bereich */
                 border-radius: 6px;           /* leicht abgerundete Ecken */
@@ -103,9 +103,10 @@
          style="
             grid-column: 1 / -1;
             display: none;
-            grid-template-columns: 1fr 1fr 1fr 1fr;
+                grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(220px, 260px);
             gap: 12px 20px;
          ">
+                <div style="grid-column: 1 / span 3; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 20px; align-content: start;">
             <div class="field">
                 <label for="standardbetrag" style="font-weight:bold;">Standardbetrag (€):</label>
                 <input type="text" name="standardbetrag" id="standardbetrag" required class="required-field" required>
@@ -152,14 +153,11 @@
                 <textarea name="rechnungstext" id="rechnungstext"
                         rows="5" style="width: 100%;"></textarea>
             </div>
+            </div>
 
-           
-        </div>
-
-        <input type="hidden" name="kunden_ids" id="kunden_ids">
-                <!-- Rechte unabhängige Spalte: Kundenauswahl -->
-        <div id="kundenAuswahl" class="multi-container"
-            style="display: none; grid-column: 4; align-self: start; max-width: 260px;">
+            <!-- Teilnehmerliste rechts neben den Gruppendetails -->
+            <div id="kundenAuswahl" class="multi-container"
+                style="display: none; grid-column: 4; align-self: start; max-width: 260px;">
             
             <label id="kundenAuswahlLabel">Teilnehmer:</label>
             <div id="selectedKunden" style="overflow-x: hidden;"></div>
@@ -167,7 +165,10 @@
             <div id="list"
                 style="border:1px solid #ccc; max-height:150px; overflow-y:auto; margin-top:8px;font-size: 10px; color: #333;">
             </div>
+            </div>
         </div>
+
+        <input type="hidden" name="kunden_ids" id="kunden_ids">
    
 
     </form>
