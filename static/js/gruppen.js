@@ -231,6 +231,16 @@ function normalizeSearchText(value) {
     return (value || "").toString().toLowerCase().trim();
 }
 
+function escapeHtml(value) {
+    return (value || "").toString().replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+    })[char]);
+}
+
 function formatKundeLabel(kunde) {
     const kuerzel = (kunde.kuerzel || "").trim();
     const name = `${(kunde.vorname || "").trim()} ${(kunde.nachname || "").trim()}`.trim();
@@ -1457,7 +1467,11 @@ function renderSelected() {
     }
 
     selectedDiv.innerHTML = selected
-        .map(k => `<div class="tag">${k.kuerzel} - ${k.nachname}<span onclick="removeItem(${k.id})">×</span></div>`)
+        .map(k => {
+            const fullName = `${(k.vorname || "").trim()} ${(k.nachname || "").trim()}`.trim() || `Kunde ${k.id}`;
+            const kuerzel = (k.kuerzel || "").trim() || `Kunde ${k.id}`;
+            return `<div class="tag" title="${escapeHtml(fullName)}">${escapeHtml(kuerzel)}<span onclick="removeItem(${k.id})">×</span></div>`;
+        })
         .join("");
 }
 
