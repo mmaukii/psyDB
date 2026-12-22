@@ -297,7 +297,6 @@ document.addEventListener('DOMContentLoaded', async function() {
                     startzeit: aktuelleStunde,
                     endzeit: ""
                 });
-            }
 
         // 🟢 Kunden-Wrapper sichtbar machen
         const kundeWrapper = document.getElementById("kundeWrapper");
@@ -311,8 +310,12 @@ document.addEventListener('DOMContentLoaded', async function() {
 
             // Kunden über API laden
             fetch("/api/kunden/aktiv")
-                .then(res => res.json())
+                .then(res => {
+                    if (!res.ok) throw new Error("Kunden konnten nicht geladen werden");
+                    return res.json();
+                })
                 .then(kunden => {
+                    kunden.sort((a, b) => (a.kuerzel || "").localeCompare(b.kuerzel || "", "de", { sensitivity: "base", numeric: true }));
                     kunden.forEach(k => {
                         const opt = document.createElement("option");
                         opt.value = k.id;
@@ -332,11 +335,15 @@ document.addEventListener('DOMContentLoaded', async function() {
             // Select vorher leeren
             gruppeSelect.innerHTML = '<option value="">– Gruppe wählen –</option>';
 
-            // Kunden über API laden
+            // Aktive Gruppen über API laden
             fetch("/api/gruppen/aktiv")
-                .then(res => res.json())
-                .then(kunden => {
-                    kunden.forEach(k => {
+                .then(res => {
+                    if (!res.ok) throw new Error("Gruppen konnten nicht geladen werden");
+                    return res.json();
+                })
+                .then(gruppen => {
+                    gruppen.sort((a, b) => (a.gruppenkuerzel || "").localeCompare(b.gruppenkuerzel || "", "de", { sensitivity: "base", numeric: true }));
+                    gruppen.forEach(k => {
                         const opt = document.createElement("option");
                         opt.value = k.id;
                         opt.textContent = `${k.gruppenkuerzel}`;
@@ -345,6 +352,7 @@ document.addEventListener('DOMContentLoaded', async function() {
                 })
                 .catch(err => console.error("Fehler beim Laden der Gruppe:", err));
         }
+            }
             lastClickTime = now;
         }
     });
@@ -597,8 +605,10 @@ async function ladeKunden() {
 
     try {
         const res = await fetch("/api/kunden/aktiv"); // nur aktive
+        if (!res.ok) throw new Error("Kunden konnten nicht geladen werden");
         const kunden = await res.json();
 
+        kunden.sort((a, b) => (a.kuerzel || "").localeCompare(b.kuerzel || "", "de", { sensitivity: "base", numeric: true }));
         kunden.forEach(k => {
             const opt = document.createElement("option");
             opt.value = k.id;
