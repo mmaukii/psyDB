@@ -5,6 +5,7 @@ import subprocess
 import webbrowser
 import os
 import signal
+import time
 from pathlib import Path
 
 BASE = Path("/Users/Usa/Nextcloud/Aktuelles/psyDB/psyDB")
@@ -28,13 +29,44 @@ def start_server():
 def open_browser():
     webbrowser.open("http://127.0.0.1:5000/")
 
-def close_app():
-    if server is not None and server.poll() is None:
+def stop_server_process_group():
+    if server is None:
+        return
+
+    process_group_id = server.pid
+    try:
+        # Auch dann signalisieren, wenn der von Popen gestartete Flask-Prozess
+        # bereits beendet ist, der Werkzeug-ReLoader aber noch weiterläuft.
+        os.killpg(process_group_id, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
         try:
-            os.killpg(server.pid, signal.SIGTERM)
+            os.killpg(process_group_id, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.1)
+    else:
+        try:
+            os.killpg(process_group_id, signal.SIGKILL)
         except ProcessLookupError:
             pass
-    root.destroy()
+
+    try:
+        server.wait(timeout=1)
+    except subprocess.TimeoutExpired:
+        pass
+
+
+def close_app():
+    try:
+        stop_server_process_group()
+    except OSError as e:
+        messagebox.showerror("Fehler beim Beenden", str(e))
+    finally:
+        root.destroy()
 
 root = tk.Tk()
 root.title("psyDB")
