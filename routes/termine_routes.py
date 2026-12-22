@@ -61,7 +61,6 @@ def get_all_termine():
         "startzeit": s.startzeit,
         "endzeit": s.endzeit,
         "beschreibung": s.beschreibung,
-        "standardtermintext": getattr(s, "standardtermintext", None),
         "kommentar": s.kommentar,
         "betrag": s.betrag,
         "abgesagt": s.abgesagt,
@@ -163,7 +162,6 @@ def add_stunde():
         startzeit=data.get("startzeit"),
         endzeit=data.get("endzeit"),
         beschreibung=data.get("beschreibung"),
-        standardtermintext=data.get("standardtermintext") or data.get("beschreibung"),
         kommentar=data.get("kommentar"),
         betrag=data["betrag"],
         abgesagt=data.get("abgesagt"),
@@ -192,7 +190,6 @@ def add_stunde_mit_kunde(kunde_id):
         startzeit=data.get("startzeit"),
         endzeit=data.get("endzeit"),
         beschreibung=data.get("beschreibung"),
-        standardtermintext=data.get("standardtermintext") or data.get("beschreibung"),
         kommentar=data.get("kommentar"),
         betrag=data["betrag"],
         timestamp = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
@@ -248,7 +245,7 @@ def update_stunde(id):
     print(f"Received data for updating Termin ID {id}: {data}")
     for field in [
         "kunde_id", "datum", "startzeit", "endzeit",
-        "beschreibung", "standardtermintext", "kommentar", "betrag", "caldav_uid", 
+        "beschreibung", "kommentar", "betrag", "caldav_uid", 
         "abgesagt", "timestamp", "changestamp", "gruppentermin_id","doku","pers_doku", "therapieform", "ust", "nicht_verrechnet"
     ]:
         if field in data:
