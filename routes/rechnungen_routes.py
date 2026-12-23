@@ -22,7 +22,7 @@ from services.programmvariablen_secret_service import decrypt_secret_value
 # Hilfsfunktion: Druckvorlagen-Mapping (1=Therapie, 2=Therapie-KKasse, 3=Unternehmerisch)
 def get_druckvorlage_info(druckvorlage_id):
     mapping = {
-        1: {"name": "Therapie", "kuerzel": "therapie"},
+        1: {"name": "Therapie", "kuerzel": "th"},
         2: {"name": "Therapie-KKasse", "kuerzel": "kk"},
         3: {"name": "Unternehmerisch", "kuerzel": "sup"},
     }

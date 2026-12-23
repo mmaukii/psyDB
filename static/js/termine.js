@@ -3,10 +3,22 @@ const SELECTED_STUNDEN_KEY = "selectedTermineIds";
 
 document.addEventListener("DOMContentLoaded", () => {
     restoreFilterState();
+    setFirstOpenBisToToday();
     // Sortierstatus initialisieren
     if (!window.termineSort) window.termineSort = { col: null, asc: true };
     ladeTermine();
 });
+
+function setFirstOpenBisToToday() {
+    const hasSavedFilter = !!localStorage.getItem(FILTER_STATE_KEY);
+    if (hasSavedFilter) return;
+
+    const bisInput = document.getElementById("RechnungsDatumBis");
+    if (!bisInput) return;
+
+    bisInput.value = new Date().toISOString().slice(0, 10);
+    saveFilterState();
+}
 
 //offene Termine Tabelle
 const offeneTermineTable = document.getElementById("offeneTermineTabelle");

@@ -27,6 +27,7 @@ async function ladeTherapieformenKunden() {
 document.addEventListener('DOMContentLoaded', ladeTherapieformenKunden);
 let selectedKundeId = localStorage.getItem("selectedKundeId");
 let isInitialLoad = true; //damit neu laden Kunde erkannt wird und dann nicht autoamatisch regeloadet
+const KUNDEN_AKTIV_FILTER_KEY = "kundenAktivFilterState";
 
 const kundentabelle = document.getElementById("kundentabelle");
 const termineProKundeListe = document.getElementById("termineProKundeListe");
@@ -1171,6 +1172,7 @@ kundenForm.addEventListener("submit", async (e) => {
 
 
 document.getElementById("kundenAktivFilter").addEventListener("change", () => {
+    localStorage.setItem(KUNDEN_AKTIV_FILTER_KEY, document.getElementById("kundenAktivFilter").value);
     ersteZeileAusgewaehlt = false; // optional
     reloadKundenTabelle();
 });
@@ -1312,6 +1314,16 @@ async function reloadKundenTabelle() {
 // Aufruf beim initialen Laden
 document.addEventListener('DOMContentLoaded', () => {
     kundenBereich.style.display = "none";
+    const kundenAktivFilter = document.getElementById("kundenAktivFilter");
+    if (kundenAktivFilter) {
+        const savedFilter = localStorage.getItem(KUNDEN_AKTIV_FILTER_KEY);
+        if (savedFilter) {
+            kundenAktivFilter.value = savedFilter;
+        } else {
+            kundenAktivFilter.value = "aktiv";
+            localStorage.setItem(KUNDEN_AKTIV_FILTER_KEY, "aktiv");
+        }
+    }
     loadStandorteDropdown();
     loadDruckvorlagenDropdown();
     reloadKundenTabelle();

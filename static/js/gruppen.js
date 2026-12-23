@@ -227,6 +227,18 @@ function sortiereGruppentermine(termine) {
     return termineSorted;
 }
 
+function formatTimeHHMM(timeValue) {
+    const timeStr = (timeValue || "").toString().trim();
+    if (!timeStr) return "";
+
+    const parts = timeStr.split(":");
+    if (parts.length >= 2) {
+        return `${parts[0].padStart(2, "0")}:${parts[1].padStart(2, "0")}`;
+    }
+
+    return timeStr;
+}
+
 function normalizeSearchText(value) {
     return (value || "").toString().toLowerCase().trim();
 }
@@ -539,24 +551,12 @@ async function reloadGruppentermineAnwesenheit(gruppeId) {
                     const wochentag = wochentage[datumObj.getDay()];
                     const datumDeutsch = `${wochentag} ${datumParts[2]}.${datumParts[1]}.${datumParts[0].slice(2)}`;
 
-                    function utcToLocalTime(dateStr, utcTime) {
-                        if (!dateStr || !utcTime) return "";
-                        const [h, m, s] = utcTime.split(":");
-                        const date = new Date(Date.UTC(
-                            parseInt(dateStr.slice(0, 4)),
-                            parseInt(dateStr.slice(5, 7)) - 1,
-                            parseInt(dateStr.slice(8, 10)),
-                            h, m, s || 0
-                        ));
-                        return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                    }
-
                     // Kunden mit Rechnung für diesen Gruppentermin
                     const kundenMitRechnung = kundenMitRechnungMap[st.id] || new Set();
                     return `
                     <tr data-id="${st.id}" data-offene-gruppe="${st.offene_gruppe ? '1' : '0'}" class="${st.entfallen ? 'abgesagt' : ''}"
-                        data-startzeit="${utcToLocalTime(st.datum, st.startzeit)}" 
-                        data-endzeit="${utcToLocalTime(st.datum, st.endzeit)}" 
+                        data-startzeit="${formatTimeHHMM(st.startzeit)}" 
+                        data-endzeit="${formatTimeHHMM(st.endzeit)}" 
                         data-betrag="${st.betrag}">
                         <th align="center">${datumDeutsch}</td>
                         <td>${st.beschreibung}</td>
@@ -608,21 +608,8 @@ async function reloadGruppentermineAnwesenheit(gruppeId) {
                 // Zeile zurückgeben, Klasse "abgesagt" setzen, optional display:none wenn Toggle aktiv
                 const rowStyle = (st.entfallen && toggleAbgesagtBtn.dataset.show === "false") ? "display:none;" : "";
 
-                // Zeitfelder in lokale Zeit umwandeln
-                 function utcToLocalTime(dateStr, utcTime) {
-                    if (!dateStr || !utcTime) return "";
-                    const [h, m, s] = utcTime.split(":");
-                    const date = new Date(Date.UTC(
-                        parseInt(dateStr.slice(0, 4)),
-                        parseInt(dateStr.slice(5, 7)) - 1,
-                        parseInt(dateStr.slice(8, 10)),
-                        h, m, s || 0
-                    ));
-                    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                }
-
-                const localStart = utcToLocalTime(st.datum, st.startzeit);
-                const localEnd = utcToLocalTime(st.datum, st.endzeit);
+                const localStart = formatTimeHHMM(st.startzeit);
+                const localEnd = formatTimeHHMM(st.endzeit);
 
                 // Doku-Status für Button-Rahmen:
                 // - Blau: nur allgemeine Doku
@@ -657,8 +644,8 @@ async function reloadGruppentermineAnwesenheit(gruppeId) {
                 return `
                 <tr data-id="${st.id}" class="${st.entfallen ? 'abgesagt' : ''}" style="${rowStyle}">
                     <th align="center">${datumDeutsch}</td>
-                    <td align="center">${utcToLocalTime(st.datum, st.startzeit)}</td>
-                    <td align="center">${utcToLocalTime(st.datum, st.endzeit)}</td>
+                    <td align="center">${localStart}</td>
+                    <td align="center">${localEnd}</td>
                     <td>${st.beschreibung}</td>
                     <td align="right">${betragFormatted} €</td>
                     <td>${buttons}</td>
