@@ -28,6 +28,7 @@ document.addEventListener('DOMContentLoaded', ladeTherapieformenKunden);
 let selectedKundeId = localStorage.getItem("selectedKundeId");
 let isInitialLoad = true; //damit neu laden Kunde erkannt wird und dann nicht autoamatisch regeloadet
 const KUNDEN_AKTIV_FILTER_KEY = "kundenAktivFilterState";
+const KUNDEN_SORT_MODE_KEY = "kundenSortMode";
 
 const kundentabelle = document.getElementById("kundentabelle");
 const termineProKundeListe = document.getElementById("termineProKundeListe");
@@ -37,8 +38,41 @@ const kundenDokuText = document.getElementById("kundenDokuText");
 const kundenDokuSaveBtn = document.getElementById("kundenDokuSaveBtn");
 const mailKundeBtn = document.getElementById("mailKundeBtn");
 const kuerzelInput = document.getElementById("kuerzel");
+const kundenSortModeBtn = document.getElementById("kundenSortModeBtn");
+const kundenSortOrderBtn = document.getElementById("kundenSortOrderBtn");
 let kuerzelInvalid = false;
 let kuerzelInvalidValue = "";
+
+let kundenSortMode = localStorage.getItem(KUNDEN_SORT_MODE_KEY) === "termin" ? "termin" : "alphabetisch";
+const kundenSortAscStored = localStorage.getItem("kundenSortAsc");
+let kundenSortAsc = kundenSortAscStored === null ? true : kundenSortAscStored === "1";
+
+function renderKundenSortLabel() {
+    if (kundenSortModeBtn) {
+        kundenSortModeBtn.textContent = kundenSortMode === "termin" ? "Termin" : "A-Z";
+    }
+    if (kundenSortOrderBtn) {
+        kundenSortOrderBtn.textContent = kundenSortAsc ? "▲" : "▼";
+    }
+}
+
+if (kundenSortModeBtn) {
+    kundenSortModeBtn.addEventListener("click", () => {
+        kundenSortMode = kundenSortMode === "alphabetisch" ? "termin" : "alphabetisch";
+        localStorage.setItem(KUNDEN_SORT_MODE_KEY, kundenSortMode);
+        renderKundenSortLabel();
+        reloadKundenTabelle();
+    });
+}
+
+if (kundenSortOrderBtn) {
+    kundenSortOrderBtn.addEventListener("click", () => {
+        kundenSortAsc = !kundenSortAsc;
+        localStorage.setItem("kundenSortAsc", kundenSortAsc ? "1" : "0");
+        renderKundenSortLabel();
+        reloadKundenTabelle();
+    });
+}
 
 const PDF_PASSWORT_CONFIG = {
     dummyValue: "dummy",
@@ -1179,6 +1213,56 @@ document.getElementById("kundenAktivFilter").addEventListener("change", () => {
 
 let ersteZeileAusgewaehlt = false; // Flag, um nur einmal auszuwählen
 
+function ermittleTerminSortDatum(termine, heuteIso) {
+    const zukunft = [];
+    const vergangenheit = [];
+
+    for (const t of termine) {
+        if (!t || !t.datum) continue;
+        if (t.datum >= heuteIso) {
+            zukunft.push(t.datum);
+        } else {
+            vergangenheit.push(t.datum);
+        }
+    }
+
+    if (zukunft.length > 0) {
+        zukunft.sort();
+        return { datum: zukunft[0], hatZukunft: true };
+    }
+
+    if (vergangenheit.length > 0) {
+        vergangenheit.sort();
+        return { datum: vergangenheit[vergangenheit.length - 1], hatZukunft: false };
+    }
+
+    return { datum: "", hatZukunft: false };
+}
+
+async function baueTerminSortMap() {
+    const res = await fetch("/api/termine");
+    if (!res.ok) throw new Error("Termine konnten nicht geladen werden");
+
+    const termine = await res.json();
+    const heuteIso = new Date().toISOString().slice(0, 10);
+    const map = new Map();
+
+    for (const t of termine) {
+        if (!t || !t.kunde_id || !t.datum) continue;
+        if (t.abgesagt) continue;
+
+        const key = String(t.kunde_id);
+        if (!map.has(key)) map.set(key, []);
+        map.get(key).push(t);
+    }
+
+    const result = new Map();
+    for (const [kundeId, termineListe] of map.entries()) {
+        result.set(kundeId, ermittleTerminSortDatum(termineListe, heuteIso));
+    }
+    return result;
+}
+
 async function reloadKundenTabelle() {
     const filter = document.getElementById("kundenAktivFilter").value;
 
@@ -1235,14 +1319,63 @@ async function reloadKundenTabelle() {
             break;
     }
 
-    // Sortieren nach Kürzel alphabetisch
-    kunden.sort((a, b) => {
-        const kuerzelA = (a.kuerzel || "").toLowerCase();
-        const kuerzelB = (b.kuerzel || "").toLowerCase();
-        if (kuerzelA < kuerzelB) return -1;
-        if (kuerzelA > kuerzelB) return 1;
-        return 0;
-    });
+    let terminSortMap = null;
+    if (kundenSortMode === "termin") {
+        try {
+            terminSortMap = await baueTerminSortMap();
+        } catch (err) {
+            console.error("Fehler beim Laden der Termine fuer Sortierung:", err);
+            showToast("Termin-Sortierung nicht verfuegbar. Es wird alphabetisch sortiert.", null, "warn");
+        }
+    }
+
+    if (kundenSortMode === "termin" && terminSortMap) {
+        kunden.sort((a, b) => {
+            const ta = terminSortMap.get(String(a.id)) || { datum: "", hatZukunft: false };
+            const tb = terminSortMap.get(String(b.id)) || { datum: "", hatZukunft: false };
+
+            // Kunden mit Zukunftstermin zuerst, danach nur Vergangenheit, zuletzt ohne Termin.
+            const aHatDatum = Boolean(ta.datum);
+            const bHatDatum = Boolean(tb.datum);
+            if (aHatDatum !== bHatDatum) return aHatDatum ? -1 : 1;
+            if (!aHatDatum && !bHatDatum) {
+                const kuerzelA = (a.kuerzel || "").toLowerCase();
+                const kuerzelB = (b.kuerzel || "").toLowerCase();
+                return kuerzelA.localeCompare(kuerzelB);
+            }
+
+            if (ta.hatZukunft !== tb.hatZukunft) return ta.hatZukunft ? -1 : 1;
+
+            if (ta.hatZukunft && tb.hatZukunft) {
+                // Naechster Zukunftstermin zuerst (naehestes Datum oben).
+                if (ta.datum !== tb.datum) return ta.datum.localeCompare(tb.datum);
+            } else {
+                // Bei nur Vergangenheits-Terminen den juengsten zuerst (hoechstes Datum oben).
+                if (ta.datum !== tb.datum) return tb.datum.localeCompare(ta.datum);
+            }
+
+            const kuerzelA = (a.kuerzel || "").toLowerCase();
+            const kuerzelB = (b.kuerzel || "").toLowerCase();
+            return kuerzelA.localeCompare(kuerzelB);
+        });
+
+        if (kundenSortAsc) {
+            kunden.reverse();
+        }
+    } else {
+        // Sortieren nach Kürzel alphabetisch
+        kunden.sort((a, b) => {
+            const kuerzelA = (a.kuerzel || "").toLowerCase();
+            const kuerzelB = (b.kuerzel || "").toLowerCase();
+            if (kuerzelA < kuerzelB) return -1;
+            if (kuerzelA > kuerzelB) return 1;
+            return 0;
+        });
+
+        if (!kundenSortAsc) {
+            kunden.reverse();
+        }
+    }
 
     const tbody = document.querySelector("#kundentabelle tbody");
     tbody.innerHTML = kunden.map(k => {
@@ -1314,6 +1447,7 @@ async function reloadKundenTabelle() {
 // Aufruf beim initialen Laden
 document.addEventListener('DOMContentLoaded', () => {
     kundenBereich.style.display = "none";
+    renderKundenSortLabel();
     const kundenAktivFilter = document.getElementById("kundenAktivFilter");
     if (kundenAktivFilter) {
         const savedFilter = localStorage.getItem(KUNDEN_AKTIV_FILTER_KEY);

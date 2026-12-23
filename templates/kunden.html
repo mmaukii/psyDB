@@ -16,7 +16,13 @@
 			<div class="kundenliste-tabelle-scroll">
 			<table id="kundentabelle">
 				<thead>
-					<tr><th>Kürzel</th></tr>
+					<tr>
+						<th style="text-align:left;">
+							Kürzel
+							<button id="kundenSortModeBtn" type="button" title="Sortierart umschalten (A-Z / Termin)" style="border:none;background:none;cursor:pointer;padding:0 6px;font-size:0.85em;color:#666;">A-Z</button>
+							<button id="kundenSortOrderBtn" type="button" title="Sortierreihenfolge umkehren" style="border:none;background:none;cursor:pointer;padding:0;font-size:0.95em;color:#000;">▼</button>
+						</th>
+					</tr>
 				</thead>
 				<tbody>
 					{% for k in kunden %}
