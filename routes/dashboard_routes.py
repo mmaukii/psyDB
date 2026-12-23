@@ -125,7 +125,12 @@ def dashboard():
     
     # 5. Überschneidende Termine
     overlapping_termine = []
-    all_termine = list(Termin.query.filter(Termin.datum >= today.isoformat()).order_by(Termin.datum, Termin.startzeit).all())
+    all_termine = list(
+        Termin.query.filter(
+            Termin.datum >= today.isoformat(),
+            Termin.gruppentermin_id.is_(None)
+        ).order_by(Termin.datum, Termin.startzeit).all()
+    )
     gruppentermine_ab_heute = list(Gruppentermin.query.filter(
         Gruppentermin.datum >= today.isoformat(),
         (Gruppentermin.entfallen == None) | (Gruppentermin.entfallen == ""),
