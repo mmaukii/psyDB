@@ -288,13 +288,13 @@ function setupOffeneGruppeSuche(aktiveKunden) {
         const tagsContainer = row.querySelector(".anwesenheit-container");
         if (!input || !trefferBox || !tagsContainer) return;
 
-        const addKundeTag = (kundeId, kuerzel, label) => {
+        const addKundeTag = (kundeId, kuerzel, label, name) => {
             if (!kundeId || tagsContainer.querySelector(`.anwesenheit-tag[data-kunden-id='${kundeId}']`)) return false;
 
             const tag = document.createElement("div");
             tag.className = "anwesenheit-tag selected";
             tag.dataset.kundenId = kundeId;
-            tag.title = label;
+            tag.title = name || label;
             tag.textContent = kuerzel || label;
             tagsContainer.appendChild(tag);
             bindAnwesenheitTagToggle(tag);
@@ -340,6 +340,7 @@ function setupOffeneGruppeSuche(aktiveKunden) {
                 btn.className = "offene-gruppe-kunde-option";
                 btn.dataset.kundeId = String(k.id);
                 btn.dataset.kuerzel = (k.kuerzel || "").toString();
+                btn.dataset.name = `${(k.vorname || "").trim()} ${(k.nachname || "").trim()}`.trim();
                 btn.style.display = "block";
                 btn.style.width = "100%";
                 btn.style.textAlign = "left";
@@ -382,7 +383,7 @@ function setupOffeneGruppeSuche(aktiveKunden) {
             const kundeId = btn.dataset.kundeId;
             const kuerzel = btn.dataset.kuerzel || "";
             const label = (btn.textContent || "").trim() || kuerzel || `Kunde ${kundeId}`;
-            addKundeTag(kundeId, kuerzel, label);
+            addKundeTag(kundeId, kuerzel, label, btn.dataset.name);
         });
 
         trefferBox.addEventListener("click", (e) => {
@@ -392,7 +393,7 @@ function setupOffeneGruppeSuche(aktiveKunden) {
             const kundeId = btn.dataset.kundeId;
             const kuerzel = btn.dataset.kuerzel || "";
             const label = (btn.textContent || "").trim() || kuerzel || `Kunde ${kundeId}`;
-            addKundeTag(kundeId, kuerzel, label);
+            addKundeTag(kundeId, kuerzel, label, btn.dataset.name);
         });
     });
 }
@@ -571,10 +572,12 @@ async function reloadGruppentermineAnwesenheit(gruppeId) {
                                     // NEU: Wenn Kunde in kundenMitRechnung, dann nicht toggelbar
                                     const istDisabled = kundenMitRechnung.has(t.kunde_id);
                                     const notTogglableClass = istDisabled ? ' not-togglable' : '';
+                                    const fullName = `${(t.vorname || "").trim()} ${(t.nachname || "").trim()}`.trim();
+                                    const tooltip = [fullName, istDisabled ? "bereits in Rechnung" : ""].filter(Boolean).join(" – ");
                                     return `
                                         <div class="anwesenheit-tag${istSelected ? ' selected' : ''}${istDisabled ? ' disabled' : ''}${notTogglableClass}" 
-                                            data-kunden-id="${t.kunde_id}"${istDisabled ? ' title="bereits in Rechnung"' : ''}>
-                                            ${t.kuerzel}
+                                            data-kunden-id="${t.kunde_id}"${tooltip ? ` title="${escapeHtml(tooltip)}"` : ''}>
+                                            ${escapeHtml(t.kuerzel)}
                                         </div>
                                     `;
                                 }).join('')}

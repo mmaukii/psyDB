@@ -207,7 +207,7 @@ def get_gruppentermine(gruppe_id):
                 teilnehmer = []
                 kunden = Kunde.query.all()
                 kunden_ids = [k.id for k in kunden]
-                kunden_map = {k.id: k.kuerzel for k in kunden}
+                kunden_map = {k.id: k for k in kunden}
                 aktive_kunden_ids = {k.id for k in kunden if getattr(k, "aktiv", 0) == 1}
                 is_offene_gruppe = getattr(gs.gruppe, "offene_gruppe", 0) == 1
 
@@ -221,7 +221,9 @@ def get_gruppentermine(gruppe_id):
                         if gk.kunde_id in kunden_ids:
                             teilnehmer.append({
                                 "kunde_id": gk.kunde_id,
-                                "kuerzel": kunden_map[gk.kunde_id]
+                                "kuerzel": kunden_map[gk.kunde_id].kuerzel,
+                                "vorname": kunden_map[gk.kunde_id].vorname,
+                                "nachname": kunden_map[gk.kunde_id].nachname
                             })
 
                 # Zusätzlich: alle Termine mit gleichem gruppentermin_id (gs.id)
@@ -231,7 +233,9 @@ def get_gruppentermine(gruppe_id):
                     if t.kunde_id in kunden_ids and t.kunde_id not in vorhandene_ids:
                         teilnehmer.append({
                             "kunde_id": t.kunde_id,
-                            "kuerzel": kunden_map[t.kunde_id]
+                            "kuerzel": kunden_map[t.kunde_id].kuerzel,
+                            "vorname": kunden_map[t.kunde_id].vorname,
+                            "nachname": kunden_map[t.kunde_id].nachname
                         })
                         vorhandene_ids.add(t.kunde_id)
 
