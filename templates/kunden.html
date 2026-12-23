@@ -3,7 +3,7 @@
 {% block page %}
 <div class="auswahl-links-wrapper">
 	<!-- LINKER BEREICH: Kundenliste -->
-		<div id="left">
+		<div id="left" class="kundenliste-scrollbereich">
 			<select id="kundenAktivFilter" 
 					style="width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; background-color: #fff;">
 				<option value="alle">Alle Kunden</option>
@@ -13,6 +13,7 @@
 
 			<input type="text" id="search" placeholder="Filter..." 
 				style="width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; background-color: #fff;">
+			<div class="kundenliste-tabelle-scroll">
 			<table id="kundentabelle">
 				<thead>
 					<tr><th>Kürzel</th></tr>
@@ -49,6 +50,7 @@
 					{% endfor %}
 				</tbody>
 			</table>
+			</div>
 		</div>
 
 

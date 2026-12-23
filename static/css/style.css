@@ -155,6 +155,30 @@ body {
 #left { flex: 0.25; }
 #right { flex: 2; }
 
+.kundenliste-scrollbereich {
+    position: sticky;
+    top: 10px;
+    align-self: flex-start;
+    box-sizing: border-box;
+    height: calc(100vh - 110px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.kundenliste-tabelle-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+#kundentabelle thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+}
+
 table {
 	width: 100%;
 	border-collapse: collapse;
